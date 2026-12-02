@@ -810,8 +810,7 @@ body.admin {
 }
 
 .ed-dish.off img {
-  filter: grayscale(1);
-  opacity: 0.6;
+  filter: brightness(0.42);
 }
 
 .ed-dish.hidden {
