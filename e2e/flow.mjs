@@ -203,6 +203,8 @@ async function main() {
   await customer.reload();
   const besh = customer.getByRole('button', { name: 'Бешбармак', exact: true });
   await besh.waitFor();
+  // The page first shows its saved copy of the menu, then the fresh one: give the fresh one up to 10 s.
+  for (let i = 0; i < 50 && !(await besh.isDisabled()); i++) await new Promise((r) => setTimeout(r, 200));
   if (!(await besh.isDisabled())) throw new Error('an out-of-stock dish can still be opened');
 
   step('puts beshbarmak back on');

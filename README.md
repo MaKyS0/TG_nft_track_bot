@@ -39,7 +39,18 @@
 В меню-образце (кафе «Дастархан») фото со Викисклада под свободными лицензиями, авторы перечислены на странице
 `/demo/credits.html` (ссылка внизу меню). Когда кафе загружает свои фото, образец больше не нужен.
 
-## Витрина для показа заказчикам
+## Тестовая версия и витрина
+
+- API и база: Supabase, проект `food-pwa-test` (Франкфурт), функция `api` загружает собранный код из этого
+  репозитория по закреплённому коммиту. Проверка: https://grpqdlrhjbeogjikgwdb.supabase.co/functions/v1/api/health
+- Таблицы в схеме `app`, через публичный REST Supabase недоступны (проверено).
+- Фронтенд: Vercel по `vercel.json`, `/api` проксируется на функцию Supabase. Подключить один раз:
+  vercel.com/new → Import `MaKyS0/TG_nft_track_bot` → Deploy; затем Settings → Environments → Production →
+  Branch Tracking: `claude/magical-clarke-1aww4p` и Redeploy; Settings → Deployment Protection → Vercel
+  Authentication выключить.
+- Посмотреть без Vercel: `API_ORIGIN=https://grpqdlrhjbeogjikgwdb.supabase.co/functions/v1 node scripts/preview-remote.mjs`.
+
+### Витрина для показа заказчикам
 
 Переменная `SHOWROOM=1` включает витрину: на странице входа появляется «Открыть демо-кабинет», ссылка
 `/admin/#demo` открывает его без пароля. В демо можно менять меню и фото, заказы, данные кафе и логотип; нельзя

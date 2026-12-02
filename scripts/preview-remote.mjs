@@ -3,6 +3,7 @@
 //   API_ORIGIN=https://<project-ref>.supabase.co/functions/v1 PORT=8790 node scripts/preview-remote.mjs
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 
 const target = process.env.API_ORIGIN;
@@ -27,6 +28,14 @@ app.all('/api/*', async (c) => {
   const out = new Headers(res.headers);
   for (const h of ['content-encoding', 'content-length', 'transfer-encoding']) out.delete(h);
   return new Response(res.body, { status: res.status, headers: out });
+});
+
+// The page headers Vercel adds (CSP, frame and HSTS rules), straight from vercel.json.
+const vercelHeaders = JSON.parse(readFileSync('vercel.json', 'utf8')).headers.filter((h) => h.source === '/(.*)' || h.source === '/((?!api/).*)');
+app.use('*', async (c, next) => {
+  await next();
+  if (c.req.path.startsWith('/api/')) return;
+  for (const rule of vercelHeaders) for (const { key, value } of rule.headers) c.res.headers.set(key, value);
 });
 
 app.get('/admin', (c) => c.redirect('/admin/'));
