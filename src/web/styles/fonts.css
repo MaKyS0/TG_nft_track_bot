@@ -1,0 +1,17 @@
+/* Subsets made by scripts/subset-fonts.sh (SIL OFL fonts, licences next to the files). */
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/onest.woff2') format('woff2');
+}
+
+/* Static 600 only: used for numbers, so every weight maps to it. */
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../fonts/unbounded.woff2') format('woff2');
+}

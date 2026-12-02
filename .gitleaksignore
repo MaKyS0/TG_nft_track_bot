@@ -1,0 +1,5 @@
+# Reviewed false positives (gitleaks fingerprints). No real keys were ever committed.
+# RFC 8291 example values used as a test vector for Web Push encryption.
+c084bc1a1e941965c37d27c465410b2111c80564:tests/webpush.test.ts:generic-api-key:12
+# A localStorage key name in the old racing game that was in this repository before.
+a0f7dbae33f7134c5efecbfb7d97ba534863430c:src/race/Championship.js:generic-api-key:5

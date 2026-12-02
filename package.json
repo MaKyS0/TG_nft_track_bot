@@ -1,0 +1,55 @@
+{
+  "name": "food-delivery-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PWA для доставки еды: меню с фото, корзина и заказ для покупателя, кабинет владельца с редактором меню, зонами доставки и заказами",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build && node scripts/build-server.mjs && node scripts/build-edge.mjs",
+    "build:web": "vite build",
+    "build:server": "node scripts/build-server.mjs",
+    "build:edge": "node scripts/build-edge.mjs",
+    "start": "node dist-server/node.js",
+    "cli": "node dist-server/cli.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/flow.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hash-wasm": "4.12.0",
+    "hono": "4.13.19",
+    "postgres": "^3.4.9",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.13",
+    "@preact/preset-vite": "^2.10.6",
+    "@preact/signals": "^2.11.4",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "lucide-preact": "^1.82.0",
+    "preact": "^10.29.8",
+    "qrcode-generator": "^2.0.4",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-core": "^7.4.1",
+    "workbox-expiration": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
+    "workbox-strategies": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
+  }
+}

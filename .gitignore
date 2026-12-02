@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-server/
+supabase/.temp/
+test-results/
+.env
+.env.*
+!.env.example
+deploy/.env
+*.log
+.DS_Store
+deploy/backups/

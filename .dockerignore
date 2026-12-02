@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-server
+.git
+test-results
+deploy/.env
+deploy/backups
+*.log
