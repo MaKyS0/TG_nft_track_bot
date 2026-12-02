@@ -23,9 +23,10 @@ export function lastResetPoint(now: Date): Date {
   return new Date(day * DAY_MS + RESET_HOUR * 3_600_000 - KZ_OFFSET_MS);
 }
 
-/** Prices, company details, logo and orders back to the sample. Accounts, sessions and notification settings stay. */
+/** Menu, dish photos, company details, logo and orders back to the sample. Accounts, sessions and notification settings stay. */
 async function wipe(tx: Sql): Promise<void> {
-  await tx`delete from app.orders`; // their photos go with them
+  await tx`delete from app.orders`;
+  await tx`delete from app.images`; // dish photos uploaded in the demo cabinet
   await tx`delete from app.assets`;
   await tx`delete from app.kv where key in ('catalog', 'company')`; // the sample comes back on the next read
   await tx`select setval('app.order_number_seq', 1001, false)`;

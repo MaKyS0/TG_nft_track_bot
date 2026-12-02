@@ -134,52 +134,48 @@ describe('orders in the cabinet', () => {
     const cookie = await session();
     const body = await (await app.request('/api/admin/orders', as(cookie))).json();
     expect(body.orders.map((o: { number: number }) => o.number)).toEqual([b.number, a.number]);
-    expect(body.counts).toEqual({ new: 2, confirmed: 0, done: 0, cancelled: 0 });
-    expect(body.orders[0]).toMatchObject({ status: 'new', customerName: 'Айгуль', phone: '77011234567', city: 'Алматы', total: 16800 });
-    expect(body.orders[0].lines).toHaveLength(2);
+    expect(body.counts).toEqual({ new: 2, cooking: 0, delivering: 0, ready: 0, done: 0, cancelled: 0 });
+    expect(body.orders[0]).toMatchObject({
+      status: 'new', customerName: 'Айгуль', phone: '77011234567', fulfilment: 'delivery', zone: 'Центр', when: null, payment: 'cash', paid: false, total: 8900,
+    });
+    expect(body.orders[0].lines).toEqual([
+      { name: { ru: 'Бешбармак', kk: 'Бешбармақ' }, variant: null, addons: [], qty: 1 },
+      { name: { ru: 'Маргарита', kk: 'Маргарита' }, variant: { id: 's40', name: { ru: '40 см', kk: '40 см' }, price: 3900 }, addons: [{ id: 'cheese', name: { ru: 'Двойной сыр', kk: 'Қос ірімшік' }, amount: 500 }], qty: 1 },
+    ]);
   });
 
   it('filters by status', async () => {
     await placeOrder();
     const cookie = await session();
-    const body = await (await app.request('/api/admin/orders?status=done', as(cookie))).json();
-    expect(body.orders).toEqual([]);
+    expect((await (await app.request('/api/admin/orders?status=done', as(cookie))).json()).orders).toEqual([]);
+    expect((await (await app.request('/api/admin/orders?status=new', as(cookie))).json()).orders).toHaveLength(1);
   });
 
-  it('shows the full order with its photos and updates status and note', async () => {
-    await placeOrder({ photos: [TINY_PNG] });
+  it('shows the full order and moves it through cooking, delivery and payment', async () => {
+    await placeOrder();
     const cookie = await session();
     const [{ id }] = await sql`select id from app.orders`;
     const detail = await (await app.request(`/api/admin/orders/${id}`, as(cookie))).json();
-    expect(detail).toMatchObject({ number: 1001, comment: 'Домофон 5', adminNote: '', quote: { total: 16800 } });
-    expect(detail.photos).toHaveLength(1);
+    expect(detail).toMatchObject({ number: 1001, comment: 'Домофон 5', adminNote: '', address: 'ул. Абая 10, кв. 5, подъезд 2', changeFrom: 10000, quote: { total: 8900 } });
 
-    const photo = await app.request(`/api/admin/orders/${id}/photos/${detail.photos[0]}`, as(cookie));
-    expect(photo.headers.get('content-type')).toBe('image/png');
-    expect(new Uint8Array(await photo.arrayBuffer()).slice(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
-
-    const patched = await app.request(`/api/admin/orders/${id}`, send('PATCH', { status: 'confirmed', adminNote: 'Позвонить в 11' }, cookie));
-    expect(patched.status).toBe(200);
-    const [row] = await sql`select status, admin_note from app.orders where id = ${id}`;
-    expect(row).toEqual({ status: 'confirmed', admin_note: 'Позвонить в 11' });
+    for (const status of ['cooking', 'delivering', 'done']) {
+      const res = await app.request(`/api/admin/orders/${id}`, send('PATCH', { status }, cookie));
+      expect(res.status).toBe(200);
+    }
+    expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', { paid: true, adminNote: 'Оплатил наличными' }, cookie))).status).toBe(200);
+    const [row] = await sql`select status, paid, admin_note from app.orders where id = ${id}`;
+    expect(row).toEqual({ status: 'done', paid: true, admin_note: 'Оплатил наличными' });
   });
 
-  it('rejects unknown statuses and unknown orders', async () => {
+  it('rejects unknown statuses, empty changes and unknown orders', async () => {
     await placeOrder();
     const cookie = await session();
     const [{ id }] = await sql`select id from app.orders`;
     expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', { status: 'lost' }, cookie))).status).toBe(400);
+    expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', { paid: 'yes' }, cookie))).status).toBe(400);
+    expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', {}, cookie))).status).toBe(400);
     expect((await app.request('/api/admin/orders/999999', send('PATCH', { status: 'done' }, cookie))).status).toBe(404);
     expect((await app.request('/api/admin/orders/999999', as(cookie))).status).toBe(404);
-  });
-
-  it('does not serve a photo through another order', async () => {
-    await placeOrder({ photos: [TINY_PNG] });
-    await placeOrder();
-    const cookie = await session();
-    const [photo] = await sql`select id, order_id from app.order_photos`;
-    const [other] = await sql`select id from app.orders where id <> ${photo.order_id}`;
-    expect((await app.request(`/api/admin/orders/${other.id}/photos/${photo.id}`, as(cookie))).status).toBe(404);
   });
 
   it('counts today, 7 and 30 days without cancelled orders', async () => {
@@ -188,48 +184,85 @@ describe('orders in the cabinet', () => {
     const cookie = await session();
     const [{ id }] = await sql`select id from app.orders order by id limit 1`;
     await app.request(`/api/admin/orders/${id}`, send('PATCH', { status: 'cancelled' }, cookie));
-    await sql`insert into app.orders (client_key, customer_name, phone, address, visit_date, time_slot, quote, total, created_at)
-              values (${crypto.randomUUID()}, 'Старый', '77010000000', 'адрес', '2026-01-01', '09:00–12:00', '{}'::jsonb, 1000, now() - interval '20 days')`;
+    await sql`insert into app.orders (client_key, track_hash, customer_name, phone, fulfilment, payment, quote, total, created_at)
+              values (${crypto.randomUUID()}, ${crypto.randomUUID()}, 'Старый', '77010000000', 'pickup', 'cash', '{}'::jsonb, 1000, now() - interval '20 days')`;
     const stats = await (await app.request('/api/admin/stats', as(cookie))).json();
     expect(stats).toEqual({
-      today: { count: 1, sum: 16800 },
-      week: { count: 1, sum: 16800 },
-      month: { count: 2, sum: 17800 },
+      today: { count: 1, sum: 8900 },
+      week: { count: 1, sum: 8900 },
+      month: { count: 2, sum: 9900 },
     });
   });
 });
 
-describe('prices and company', () => {
-  it('saves a valid price list that customers then see', async () => {
+describe('menu, photos and company', () => {
+  it('saves a menu that customers then see', async () => {
     const cookie = await session();
     const changed = structuredClone(demoCatalog);
-    changed.services[0].prices.std = 777;
+    changed.dishes[0].variants[0].price = 2777;
     const res = await app.request('/api/admin/catalog', send('PUT', changed, cookie));
     expect(res.status).toBe(200);
     const pub = await (await app.request('/api/catalog')).json();
-    expect(pub.catalog.services[0].prices.std).toBe(777);
+    expect(pub.catalog.dishes[0].variants[0].price).toBe(2777);
   });
 
-  it('rejects an invalid price list and says where', async () => {
+  it('rejects an invalid menu and says where', async () => {
     const cookie = await session();
     const bad = structuredClone(demoCatalog);
-    bad.services[0].categoryId = 'ghost';
+    bad.dishes[0].categoryId = 'ghost';
     const res = await app.request('/api/admin/catalog', send('PUT', bad, cookie));
     expect(res.status).toBe(400);
-    expect((await res.json()).fields).toEqual(['services.0.categoryId']);
+    expect((await res.json()).fields).toEqual(['dishes.0.categoryId']);
+  });
+
+  it('stores a dish photo, serves it as an inert image and uses it in the menu', async () => {
+    const cookie = await session();
+    const up = await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie));
+    expect(up.status).toBe(200);
+    const { url } = await up.json();
+    expect(url).toMatch(/^\/api\/img\/\d+$/);
+    const img = await app.request(url);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(img.headers.get('cache-control')).toMatch(/immutable/);
+    expect(img.headers.get('content-security-policy')).toContain('sandbox');
+
+    const menu = structuredClone(demoCatalog);
+    menu.dishes[0].photo = url;
+    expect((await app.request('/api/admin/catalog', send('PUT', menu, cookie))).status).toBe(200);
+    expect((await (await app.request('/api/catalog')).json()).catalog.dishes[0].photo).toBe(url);
+  });
+
+  it('refuses non-images and oversized photos, and forgets photos no dish uses after a day', async () => {
+    const cookie = await session();
+    const svg = `data:image/png;base64,${Buffer.from('<svg onload="alert(1)"/>').toString('base64')}`;
+    expect((await app.request('/api/admin/images', send('POST', { image: svg }, cookie))).status).toBe(400);
+    const big = `data:image/jpeg;base64,${'/9j/'}${'A'.repeat(900_000)}`;
+    expect((await app.request('/api/admin/images', send('POST', { image: big }, cookie))).status).toBe(400);
+
+    const used = (await (await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie))).json()).url;
+    const unused = (await (await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie))).json()).url;
+    const fresh = (await (await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie))).json()).url;
+    await sql`update app.images set created_at = now() - interval '2 days' where id in (${Number(used.split('/').pop())}, ${Number(unused.split('/').pop())})`;
+    const menu = structuredClone(demoCatalog);
+    menu.dishes[0].photo = used;
+    await app.request('/api/admin/catalog', send('PUT', menu, cookie));
+    expect((await app.request(used)).status).toBe(200);
+    expect((await app.request(unused)).status).toBe(404);
+    expect((await app.request(fresh)).status).toBe(200); // may be about to be saved into a dish
   });
 
   it('saves company details but keeps the logo version under server control', async () => {
     const cookie = await session();
-    const res = await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Чистый дом', logoVersion: 99 }, cookie));
+    const res = await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Вкусный дом', logoVersion: 99 }, cookie));
     expect(res.status).toBe(200);
     const pub = await (await app.request('/api/catalog')).json();
-    expect(pub.company).toMatchObject({ name: 'Чистый дом', logoVersion: null });
+    expect(pub.company).toMatchObject({ name: 'Вкусный дом', logoVersion: null });
     expect((await app.request('/api/admin/company', send('PUT', { ...demoCompany, accent: 'red' }, cookie))).status).toBe(400);
   });
 
   it('requires a session for every change', async () => {
     expect((await app.request('/api/admin/catalog', json(demoCatalog, {}))).status).toBe(401);
+    expect((await app.request('/api/admin/images', json({ image: TINY_PNG }, {}))).status).toBe(401);
     expect((await app.request('/api/admin/orders')).status).toBe(401);
   });
 });
@@ -237,7 +270,7 @@ describe('prices and company', () => {
 describe('logo, icons and manifest', () => {
   it('uses the company name and default icons before a logo is uploaded', async () => {
     const m = await (await app.request('/api/manifest.webmanifest')).json();
-    expect(m).toMatchObject({ name: 'Тазала', start_url: '/', scope: '/', display: 'standalone' });
+    expect(m).toMatchObject({ name: 'Дастархан', start_url: '/', scope: '/', display: 'standalone' });
     expect(m.icons[0].src).toBe('/icons/icon-192.png');
     const admin = await (await app.request('/api/manifest.webmanifest?app=admin')).json();
     expect(admin).toMatchObject({ start_url: '/admin/', scope: '/admin/', id: '/admin/' });

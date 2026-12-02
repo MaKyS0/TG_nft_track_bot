@@ -17,7 +17,6 @@ import {
   verifyPassword,
 } from '../auth';
 import type { Sql } from '../db';
-import { FILE_CSP } from '../headers';
 import { decodeImage, readJson } from '../http';
 import { clear, clientIp, hit, type IpSource, LOGIN_WINDOW_SECONDS, type Limits, reached } from '../ratelimit';
 import { getVapid, pushToAll, saveSiteUrl } from '../push';
@@ -41,7 +40,7 @@ const DEMO_ALLOWED = new Set([
   'GET /orders',
   'GET /orders/:id',
   'PATCH /orders/:id',
-  'GET /orders/:id/photos/:id',
+  'POST /images',
   'GET /stats',
   'GET /config',
   'PUT /catalog',
@@ -53,8 +52,11 @@ const DEMO_ALLOWED = new Set([
 const NO_TELEGRAM = { connected: false, botUsername: null, chats: [], linkUrl: null };
 const passwordSchema = z.object({ current: z.string().max(200), next: z.string().min(8).max(200) });
 const patchSchema = z
-  .object({ status: z.enum(ORDER_STATUSES).optional(), adminNote: z.string().max(2000).optional() })
-  .refine((v) => v.status !== undefined || v.adminNote !== undefined);
+  .object({ status: z.enum(ORDER_STATUSES).optional(), adminNote: z.string().max(2000).optional(), paid: z.boolean().optional() })
+  .refine((v) => v.status !== undefined || v.adminNote !== undefined || v.paid !== undefined);
+/** A dish photo, already resized in the browser. */
+const imageSchema = z.object({ image: z.string().max(800_000) });
+const MAX_DISH_PHOTO_BYTES = 450 * 1024;
 const subscriptionSchema = z.object({
   endpoint: z.url({ protocol: /^https$/ }).max(2000),
   keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/), auth: z.string().regex(/^[A-Za-z0-9_-]{16,32}$/) }),
@@ -66,12 +68,11 @@ const logoSchema = z.object({
 });
 
 const orderColumns = (sql: Sql) => sql`
-  id, number, status, customer_name as "customerName", phone, city_id as "cityId", city, address,
-  visit_date::text as date, time_slot as slot, total, photo_count as "photoCount",
-  created_at as "createdAt", updated_at as "updatedAt"`;
+  id, number, status, customer_name as "customerName", phone, fulfilment, zone, address, when_at as "when",
+  payment, change_from as "changeFrom", paid, total, created_at as "createdAt", updated_at as "updatedAt"`;
 
 function summarize(lines: QuoteLine[]) {
-  return lines.map((l) => ({ categoryName: l.categoryName, name: l.name, unit: l.unit, qty: l.qty, length: l.length, width: l.width }));
+  return lines.map((l) => ({ name: l.name, variant: l.variant, addons: l.addons, qty: l.qty }));
 }
 
 /** Start of the Kazakhstan calendar day `daysBack` days ago, as an instant. */
@@ -259,7 +260,7 @@ export function adminRoutes({ sql, now, fetch: fetchImpl, limits, ipSource, show
         and (${before}::int is null or number < ${before})
       order by created_at desc, id desc
       limit ${limit}`;
-    const counts = { new: 0, confirmed: 0, done: 0, cancelled: 0 } as Record<string, number>;
+    const counts = Object.fromEntries(ORDER_STATUSES.map((st) => [st, 0])) as Record<string, number>;
     for (const row of await sql`select status, count(*)::int as n from app.orders group by status`) counts[row.status as string] = row.n as number;
     return c.json({ orders: rows.map((o) => ({ ...o, lines: summarize((o.lines as QuoteLine[]) ?? []) })), counts });
   });
@@ -270,33 +271,35 @@ export function adminRoutes({ sql, now, fetch: fetchImpl, limits, ipSource, show
       select ${orderColumns(sql)}, comment, admin_note as "adminNote", lang, quote
       from app.orders where id = ${id}`;
     if (!order) return c.json({ error: 'not_found' }, 404);
-    const photos = await sql`select id from app.order_photos where order_id = ${id} order by id`;
-    return c.json({ ...order, photos: photos.map((p) => p.id) });
+    return c.json(order);
   });
 
   r.patch('/orders/:id{[0-9]+}', async (c) => {
     const parsed = patchSchema.safeParse(await readJson(c));
     if (!parsed.success) return c.json({ error: 'validation' }, 400);
-    const { status, adminNote } = parsed.data;
+    const { status, adminNote, paid } = parsed.data;
     const rows = await sql`
       update app.orders set
         status = coalesce(${status ?? null}, status),
         admin_note = coalesce(${adminNote ?? null}, admin_note),
+        paid = coalesce(${paid ?? null}::boolean, paid),
         updated_at = now()
       where id = ${Number(c.req.param('id'))}
-      returning id, status, admin_note as "adminNote"`;
+      returning id, status, paid, admin_note as "adminNote"`;
     if (rows.length === 0) return c.json({ error: 'not_found' }, 404);
     return c.json(rows[0]);
   });
 
-  r.get('/orders/:id{[0-9]+}/photos/:photo{[0-9]+}', async (c) => {
-    const [photo] = await sql`
-      select mime, data from app.order_photos where id = ${Number(c.req.param('photo'))} and order_id = ${Number(c.req.param('id'))}`;
-    if (!photo) return c.json({ error: 'not_found' }, 404);
-    c.header('Content-Type', photo.mime as string);
-    c.header('Content-Security-Policy', FILE_CSP);
-    c.header('Cache-Control', 'private, max-age=86400');
-    return c.body(photo.data as Uint8Array<ArrayBuffer>);
+  // A dish photo: checked by its bytes (JPEG, PNG or WebP only), stored once, served as /api/img/<id>.
+  r.post('/images', async (c) => {
+    const parsed = imageSchema.safeParse(await readJson(c));
+    if (!parsed.success) return c.json({ error: 'validation' }, 400);
+    if (!(await hit(sql, `images:${c.var.adminId}`, 200, 3600))) return c.json({ error: 'rate_limited' }, 429);
+    const image = decodeImage(parsed.data.image, MAX_DISH_PHOTO_BYTES);
+    if (image === 'too_large') return c.json({ error: 'too_large' }, 400);
+    if (image === null) return c.json({ error: 'not_an_image' }, 400);
+    const [row] = await sql`insert into app.images (mime, data) values (${image.mime}, ${image.data}) returning id`;
+    return c.json({ id: row.id, url: `/api/img/${row.id}` });
   });
 
   r.get('/stats', async (c) => {
@@ -404,6 +407,9 @@ export function adminRoutes({ sql, now, fetch: fetchImpl, limits, ipSource, show
       return c.json({ error: 'validation', fields: issuesToFields(parsed.error.issues), issues: parsed.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })) }, 400);
     }
     await setKv(sql, 'catalog', parsed.data);
+    // Photos no dish uses any more go after a day (a fresh upload may be about to be saved into a dish).
+    const used = parsed.data.dishes.map((d) => /^\/api\/img\/(\d+)$/.exec(d.photo ?? '')?.[1]).filter(Boolean).map(Number);
+    await sql`delete from app.images where created_at < now() - interval '1 day' and not (id = any(${used}::int[]))`;
     return c.json({ catalog: parsed.data });
   });
 

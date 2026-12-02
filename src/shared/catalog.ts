@@ -83,7 +83,7 @@ export const catalogSchema = z
     hours: z
       .object({
         open: time.default('10:00'),
-        /** Earlier than open means past midnight (18:00–03:00). */
+        /** Earlier than open means past midnight (18:00–03:00); the same as open means around the clock. */
         close: time.default('22:00'),
         /** Monday first. */
         days: z.array(z.boolean()).length(7).default([true, true, true, true, true, true, true]),

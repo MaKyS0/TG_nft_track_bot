@@ -13,6 +13,7 @@ create table app.kv (
   updated_at timestamptz not null default now()
 );
 
+-- The logo and app icons.
 create table app.assets (
   name text primary key,
   mime text not null,
@@ -20,10 +21,24 @@ create table app.assets (
   updated_at timestamptz not null default now()
 );
 
+-- Dish photos uploaded in the cabinet, served as /api/img/<id>. Never changed once stored.
+create table app.images (
+  id serial primary key,
+  mime text not null,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+
 create table app.admins (
   id serial primary key,
   email text not null unique,
   password_hash text not null,
+  -- Two-step sign-in: the confirmed secret, one waiting for its first code, the last step used.
+  totp_secret text,
+  totp_pending text,
+  totp_last_step bigint,
+  -- The showroom's demo account (see showroom.ts).
+  is_demo boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -40,33 +55,29 @@ create table app.orders (
   id serial primary key,
   number int not null unique default nextval('app.order_number_seq'),
   client_key uuid not null unique,
-  status text not null default 'new' check (status in ('new', 'confirmed', 'done', 'cancelled')),
+  -- SHA-256 of the customer's own status link token; the token itself is never stored.
+  track_hash text not null unique,
+  status text not null default 'new' check (status in ('new', 'cooking', 'delivering', 'ready', 'done', 'cancelled')),
   customer_name text not null,
   phone text not null,
-  city_id text,
-  city text,
-  address text not null,
-  visit_date date not null,
-  time_slot text not null,
+  fulfilment text not null check (fulfilment in ('delivery', 'pickup')),
+  zone text,
+  address text not null default '',
+  -- null: as soon as possible; otherwise Kazakhstan wall-clock time "YYYY-MM-DDTHH:MM".
+  when_at text,
+  payment text not null check (payment in ('cash', 'card', 'kaspi')),
+  change_from int,
+  paid boolean not null default false,
   comment text not null default '',
   lang text not null default 'ru',
   quote jsonb not null,
   total int not null,
   admin_note text not null default '',
-  photo_count int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 create index orders_status_created on app.orders (status, created_at desc);
 create index orders_created on app.orders (created_at desc);
-
-create table app.order_photos (
-  id serial primary key,
-  order_id int not null references app.orders(id) on delete cascade,
-  mime text not null,
-  data bytea not null
-);
-create index order_photos_order on app.order_photos (order_id);
 
 create table app.push_subscriptions (
   endpoint text primary key,
@@ -85,7 +96,7 @@ create table app.rate_limits (
 do $$
 declare t text;
 begin
-  foreach t in array array['kv', 'assets', 'admins', 'sessions', 'orders', 'order_photos', 'push_subscriptions', 'rate_limits', 'schema_migrations'] loop
+  foreach t in array array['kv', 'assets', 'images', 'admins', 'sessions', 'orders', 'push_subscriptions', 'rate_limits', 'schema_migrations'] loop
     execute format('alter table app.%I enable row level security', t);
   end loop;
   if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -95,21 +106,5 @@ begin
   end if;
 end $$;
 `,
-  },
-  {
-    // Two-step sign-in: the confirmed secret, one waiting for its first code, and the last step used
-    // (a code is accepted once). Secrets are base32 text, as authenticator apps show them.
-    id: 2,
-    sql: `
-alter table app.admins
-  add column totp_secret text,
-  add column totp_pending text,
-  add column totp_last_step bigint;
-`,
-  },
-  {
-    // The showroom's demo account (see showroom.ts): no password, limited to orders, prices and the logo.
-    id: 3,
-    sql: `alter table app.admins add column is_demo boolean not null default false;`,
   },
 ];

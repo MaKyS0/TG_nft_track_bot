@@ -66,9 +66,25 @@ describe('new order notifications', () => {
     expect(sends.map((c) => JSON.parse(String(c.init.body)).chat_id)).toEqual([111, 222]);
     const msg = JSON.parse(String(sends[0].init.body));
     expect(msg.parse_mode).toBe('HTML');
-    for (const part of ['№1001', '16 800 ₸', 'Айгуль', '+7 701 123 45 67', 'Алматы, ул. Абая 10, кв. 5', '12:00–15:00', 'Ковры, шерсть', 'Домофон 5']) {
+    for (const part of [
+      '№1001', '8 900 ₸', 'Наличные, сдача с 10 000 ₸', 'Доставка, Центр', 'как можно скорее', 'Айгуль', '+7 701 123 45 67',
+      'ул. Абая 10, кв. 5, подъезд 2', '1 × Бешбармак', '1 × Маргарита, 40 см (+ двойной сыр)', 'Доставка: 600 ₸', 'Домофон 5',
+    ]) {
       expect(msg.text).toContain(part);
     }
+  });
+
+  it('describes a pickup for later paid by Kaspi', async () => {
+    await setKv(sql, 'telegram', { token: 'T', botUsername: 'b', linkCode: 'c', chats: [{ id: 1, title: 'x' }] });
+    const { app, net, settle } = setup(() => tgOk({}));
+    const order = validOrder({ fulfilment: 'pickup', zoneId: null, payment: 'kaspi', changeFrom: null });
+    order.customer.address = '';
+    await app.request('/api/orders', json(order, { 'x-forwarded-for': '10.0.0.9' }));
+    await settle();
+    const text = JSON.parse(String(net.calls[0].init.body)).text as string;
+    expect(text).toContain('Самовывоз');
+    expect(text).toContain('Kaspi перевод');
+    expect(text).not.toContain('Доставка');
   });
 
   it('escapes HTML that customers type', async () => {

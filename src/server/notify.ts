@@ -1,4 +1,5 @@
-import { formatVisitDate, fullAddress, lineSize, lineTitle } from '../shared/describe';
+import type { Fulfilment, Payment } from '../shared/constants';
+import { lineSummary, whenLabel } from '../shared/describe';
 import { formatMoney, formatPhone, l10n } from '../shared/format';
 import type { Quote } from '../shared/pricing';
 import type { Sql } from './db';
@@ -12,33 +13,43 @@ interface OrderRow {
   number: number;
   customer_name: string;
   phone: string;
-  city: string | null;
+  fulfilment: Fulfilment;
+  zone: string | null;
   address: string;
-  date: string;
-  time_slot: string;
+  when_at: string | null;
+  payment: Payment;
+  change_from: number | null;
   comment: string;
   quote: Quote;
   total: number;
 }
 
-export function orderMessage(o: OrderRow): string {
+const PAYMENT: Record<Payment, string> = { cash: 'Наличные', card: 'Картой', kaspi: 'Kaspi перевод' };
+
+export function paymentLabel(o: Pick<OrderRow, 'payment' | 'change_from'>): string {
+  return o.payment === 'cash' && o.change_from ? `${PAYMENT.cash}, сдача с ${formatMoney(o.change_from)}` : PAYMENT[o.payment];
+}
+
+/** "Доставка, Центр" or "Самовывоз" */
+export function fulfilmentLabel(o: Pick<OrderRow, 'fulfilment' | 'zone'>): string {
+  return o.fulfilment === 'delivery' ? `Доставка${o.zone ? `, ${o.zone}` : ''}` : 'Самовывоз';
+}
+
+export function orderMessage(o: OrderRow, now = new Date()): string {
   const e = escapeHtml;
-  const lines = o.quote.lines.map((l) => {
-    const details = [lineSize(l, 'ru'), l10n(l.tariffName, 'ru'), ...l.extras.map((x) => l10n(x.name, 'ru').toLocaleLowerCase('ru'))];
-    return `${e(lineTitle(l, 'ru'))}: ${e(details.join(', '))}. ${formatMoney(l.total)}`;
-  });
+  const q = o.quote;
+  const lines = q.lines.map((l) => `${e(lineSummary(l, 'ru'))}: ${formatMoney(l.total)}`);
   const extras = [
-    ...o.quote.options.map((x) => `${e(l10n(x.name, 'ru'))}: ${formatMoney(x.amount)}`),
-    ...(o.quote.city && o.quote.city.amount !== 0 ? [`${e(l10n(o.quote.city.name, 'ru'))}, ${o.quote.city.percent > 0 ? '+' : ''}${o.quote.city.percent}%: ${formatMoney(o.quote.city.amount)}`] : []),
-    ...(o.quote.minOrderApplied ? [`Минимальный заказ: ${formatMoney(o.quote.minOrder)}`] : []),
+    ...(q.delivery ? [`Доставка: ${q.delivery.free ? 'бесплатно' : formatMoney(q.delivery.price)}`] : []),
+    ...q.services.map((x) => `${e(l10n(x.name, 'ru'))}: ${x.amount ? formatMoney(x.amount) : 'да'}`),
   ];
   return [
     `<b>Новый заказ №${o.number}</b>`,
-    `<b>${formatMoney(o.total)}</b>`,
+    `<b>${formatMoney(o.total)}</b> · ${e(paymentLabel(o))}`,
+    `${e(fulfilmentLabel(o))} · ${e(whenLabel(o.when_at, now, 'ru'))}`,
     '',
     `${e(o.customer_name)}, ${formatPhone(o.phone)}`,
-    e(fullAddress(o.city, o.address)),
-    `${formatVisitDate(o.date, 'ru')}, ${e(o.time_slot)}`,
+    ...(o.fulfilment === 'delivery' ? [e(o.address)] : []),
     '',
     ...lines,
     ...(extras.length ? ['', ...extras] : []),
@@ -50,7 +61,7 @@ export function orderMessage(o: OrderRow): string {
 export async function notifyNewOrder(ctx: { sql: Sql; fetch: typeof fetch }, orderId: number): Promise<void> {
   const { sql } = ctx;
   const [order] = (await sql`
-    select id, number, customer_name, phone, city, address, visit_date::text as date, time_slot, comment, quote, total
+    select id, number, customer_name, phone, fulfilment, zone, address, when_at, payment, change_from, comment, quote, total
     from app.orders where id = ${orderId}`) as unknown as OrderRow[];
   if (!order) return;
   const site = await getKv<{ url: string }>(sql, 'site');
@@ -65,7 +76,7 @@ export async function notifyNewOrder(ctx: { sql: Sql; fetch: typeof fetch }, ord
 
   const push = pushToAll(sql, ctx.fetch, {
     title: `Новый заказ №${order.number}`,
-    body: [formatMoney(order.total), order.city, order.quote.lines.map((l) => lineTitle(l, 'ru')).join('; ')].filter(Boolean).join(', '),
+    body: [formatMoney(order.total), fulfilmentLabel(order), whenLabel(order.when_at, new Date(), 'ru')].join(', '),
     url: path,
     tag: `order-${order.number}`,
   });

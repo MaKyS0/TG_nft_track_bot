@@ -1,6 +1,8 @@
 import { type Catalog, catalogSchema, type Company, companySchema } from '../shared/catalog';
 import { demoCatalog, demoCompany } from '../shared/demo';
+import type { Fulfilment, Payment } from '../shared/constants';
 import type { Quote } from '../shared/pricing';
+import { b64url, fromB64url } from './b64';
 import type { Sql } from './db';
 
 // biome-ignore lint: postgres.js JSON helper takes its own JSON type
@@ -29,17 +31,19 @@ export const getCompany = (sql: Sql): Promise<Company> => getOrSeed(sql, 'compan
 
 export interface NewOrder {
   clientKey: string;
+  trackHash: string;
   customerName: string;
   phone: string;
-  cityId: string | null;
-  city: string | null;
+  fulfilment: Fulfilment;
+  zone: string | null;
   address: string;
-  date: string;
-  slot: string;
+  /** null: as soon as possible */
+  whenAt: string | null;
+  payment: Payment;
+  changeFrom: number | null;
   comment: string;
   lang: string;
   quote: Quote;
-  photos: { mime: string; data: Uint8Array }[];
 }
 
 export interface OrderRef {
@@ -53,23 +57,26 @@ export async function findOrderByClientKey(sql: Sql, clientKey: string): Promise
   return (rows[0] as unknown as OrderRef) ?? null;
 }
 
-/** Inserts the order and its photos in one transaction; a concurrent duplicate clientKey returns the existing row. */
+/** Inserts the order; a concurrent duplicate clientKey returns the existing row. */
 export async function insertOrder(sql: Sql, o: NewOrder): Promise<OrderRef & { created: boolean }> {
-  return sql.begin(async (tx) => {
-    const rows = await tx`
-      insert into app.orders (client_key, customer_name, phone, city_id, city, address, visit_date, time_slot, comment, lang, quote, total, photo_count)
-      values (${o.clientKey}, ${o.customerName}, ${o.phone}, ${o.cityId}, ${o.city}, ${o.address}, ${o.date}, ${o.slot}, ${o.comment},
-              ${o.lang}, ${asJson(tx as unknown as Sql, o.quote)}, ${o.quote.total}, ${o.photos.length})
-      on conflict (client_key) do nothing
-      returning id, number, total`;
-    if (rows.length === 0) {
-      const [existing] = await tx`select id, number, total from app.orders where client_key = ${o.clientKey}`;
-      return { ...(existing as unknown as OrderRef), created: false };
-    }
-    const ref = rows[0] as unknown as OrderRef;
-    for (const p of o.photos) {
-      await tx`insert into app.order_photos (order_id, mime, data) values (${ref.id}, ${p.mime}, ${p.data})`;
-    }
-    return { ...ref, created: true };
-  }) as Promise<OrderRef & { created: boolean }>;
+  const rows = await sql`
+    insert into app.orders (client_key, track_hash, customer_name, phone, fulfilment, zone, address, when_at, payment, change_from, comment, lang, quote, total)
+    values (${o.clientKey}, ${o.trackHash}, ${o.customerName}, ${o.phone}, ${o.fulfilment}, ${o.zone}, ${o.address}, ${o.whenAt}, ${o.payment},
+            ${o.changeFrom}, ${o.comment}, ${o.lang}, ${asJson(sql, o.quote)}, ${o.quote.total})
+    on conflict (client_key) do nothing
+    returning id, number, total`;
+  if (rows.length > 0) return { ...(rows[0] as unknown as OrderRef), created: true };
+  const [existing] = await sql`select id, number, total from app.orders where client_key = ${o.clientKey}`;
+  return { ...(existing as unknown as OrderRef), created: false };
+}
+
+/**
+ * The customer's private status link token: HMAC of the order's clientKey with a secret kept in the
+ * database, so a retry of the same order gets the same link and the token itself is never stored.
+ */
+export async function trackToken(sql: Sql, clientKey: string): Promise<string> {
+  await sql`insert into app.kv (key, value) values ('track_secret', to_jsonb(${b64url(crypto.getRandomValues(new Uint8Array(32)))}::text)) on conflict (key) do nothing`;
+  const secret = await getKv<string>(sql, 'track_secret');
+  const key = await crypto.subtle.importKey('raw', fromB64url(secret as string) as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(clientKey))));
 }

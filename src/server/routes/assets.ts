@@ -22,6 +22,16 @@ export function assetRoutes({ sql }: { sql: Sql }) {
     return c.body(asset.data as Uint8Array<ArrayBuffer>);
   });
 
+  // Dish photos. An id is never reused and a stored photo never changes, so browsers may keep it for a year.
+  r.get('/img/:id{[0-9]{1,9}}', async (c) => {
+    const [img] = await sql`select mime, data from app.images where id = ${Number(c.req.param('id'))}`;
+    if (!img) return c.json({ error: 'not_found' }, 404);
+    c.header('Content-Type', img.mime as string);
+    c.header('Content-Security-Policy', FILE_CSP);
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
+    return c.body(img.data as Uint8Array<ArrayBuffer>);
+  });
+
   /** The web app manifest, built from the company profile so each install carries its own name and icon. */
   r.get('/manifest.webmanifest', async (c) => {
     const company = await getCompany(sql);

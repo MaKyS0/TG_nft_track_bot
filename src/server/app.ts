@@ -40,7 +40,7 @@ const JSON_TYPE = /^application\/json\s*(;|$)/i;
 
 /** Largest body each endpoint reads; everything else gets 32 KB. */
 const BODY_LIMITS: Record<string, number> = {
-  '/api/orders': 4 * 1024 * 1024, // up to 3 photos
+  '/api/admin/images': 1024 * 1024, // one dish photo, resized in the browser
   '/api/admin/logo': 2 * 1024 * 1024,
   '/api/admin/catalog': 512 * 1024,
   '/api/admin/company': 64 * 1024,

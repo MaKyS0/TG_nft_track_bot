@@ -52,6 +52,12 @@ async function ownerSession(app: App): Promise<string> {
   expect(res.status).toBe(200);
   return cookieOf(res);
 }
+/** The demo menu with a cheaper small Margherita. */
+function cheaperPizza() {
+  const menu = structuredClone(demoCatalog);
+  menu.dishes[0].variants[0].price = 1999;
+  return menu;
+}
 const placeOrder = (app: App) => app.request('/api/orders', json(validOrder(), { 'x-forwarded-for': freshIp() }));
 const orderCount = async () => Number((await sql`select count(*)::int as n from app.orders`)[0].n);
 
@@ -62,7 +68,7 @@ const DEMO_ALLOWED = [
   'GET /api/admin/orders',
   'GET /api/admin/orders/:id',
   'PATCH /api/admin/orders/:id',
-  'GET /api/admin/orders/:id/photos/:photo',
+  'POST /api/admin/images',
   'GET /api/admin/stats',
   'GET /api/admin/config',
   'PUT /api/admin/catalog',
@@ -120,13 +126,14 @@ describe('showroom', () => {
     expect(list.orders).toHaveLength(1);
     const id = list.orders[0].id;
     expect((await app.request(`/api/admin/orders/${id}`, get(cookie))).status).toBe(200);
-    expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', { status: 'confirmed', adminNote: 'перезвонить' }, cookie))).status).toBe(200);
+    expect((await app.request(`/api/admin/orders/${id}`, send('PATCH', { status: 'cooking', adminNote: 'перезвонить', paid: true }, cookie))).status).toBe(200);
     expect((await app.request('/api/admin/stats', get(cookie))).status).toBe(200);
-    expect((await app.request('/api/admin/catalog', send('PUT', { ...demoCatalog, timeSlots: ['10:00–13:00'] }, cookie))).status).toBe(200);
-    expect((await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Чистый дом' }, cookie))).status).toBe(200);
+    expect((await app.request('/api/admin/catalog', send('PUT', cheaperPizza(), cookie))).status).toBe(200);
+    expect((await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Вкусный дом' }, cookie))).status).toBe(200);
     const icons = { '192': TINY_PNG, '512': TINY_PNG, '180': TINY_PNG };
     expect((await app.request('/api/admin/logo', send('POST', { logo: TINY_PNG, icons }, cookie))).status).toBe(200);
     expect((await app.request('/api/admin/logo', send('DELETE', {}, cookie))).status).toBe(200);
+    expect((await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie))).status).toBe(200);
   });
 
   it("refuses the demo cabinet everything that touches the owner's account, devices or notifications", async () => {
@@ -169,8 +176,8 @@ describe('showroom', () => {
     const demo = await demoSession(app);
     expect((await placeOrder(app)).status).toBe(201);
     expect((await placeOrder(app)).status).toBe(201);
-    await app.request('/api/admin/catalog', send('PUT', { ...demoCatalog, timeSlots: ['10:00–13:00'] }, demo));
-    await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Чистый дом' }, demo));
+    await app.request('/api/admin/catalog', send('PUT', cheaperPizza(), demo));
+    await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Вкусный дом' }, demo));
     await app.request('/api/admin/logo', send('POST', { logo: TINY_PNG, icons: { '192': TINY_PNG, '512': TINY_PNG, '180': TINY_PNG } }, demo));
 
     const next = lastResetPoint(new Date(clock)).getTime() + 86_400_000;
@@ -181,9 +188,11 @@ describe('showroom', () => {
     clock = next + 60_000;
     const after = await (await app.request('/api/catalog')).json();
     expect(await orderCount()).toBe(0);
-    expect(after.catalog.timeSlots).toEqual(demoCatalog.timeSlots);
+    expect(after.catalog.dishes[0].variants[0].price).toBe(demoCatalog.dishes[0].variants[0].price);
     expect(after.company).toMatchObject({ name: demoCompany.name, logoVersion: null });
     expect((await app.request('/api/asset/logo')).status).toBe(404);
+    // The sample menu keeps real opening hours; open it around the clock again to place an order now.
+    await setKv(sql, 'catalog', { ...demoCatalog, hours: { ...demoCatalog.hours, open: '00:00', close: '00:00' } });
     expect(await (await placeOrder(app)).json()).toMatchObject({ number: 1001 });
 
     // The owner's account, sessions and notification settings stay.
@@ -201,7 +210,7 @@ describe('showroom', () => {
     const app = make({ showroom: true });
     const demo = await demoSession(app);
     await placeOrder(app);
-    await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Чистый дом' }, demo));
+    await app.request('/api/admin/company', send('PUT', { ...demoCompany, name: 'Вкусный дом' }, demo));
     const res = await app.request('/api/admin/demo/reset', send('POST', {}, demo));
     expect(res.status).toBe(200);
     expect(await orderCount()).toBe(0);

@@ -1,5 +1,7 @@
 import postgres from 'postgres';
 import { createSql, type Sql } from '../src/server/db';
+import { setKv } from '../src/server/repo';
+import { demoCatalog } from '../src/shared/demo';
 
 const BASE = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
 
@@ -23,45 +25,51 @@ export async function freshDb(): Promise<{ sql: Sql; url: string; drop: () => Pr
   };
 }
 
+/**
+ * Empties every table. The menu is the demo one, open around the clock, so tests do not depend on the
+ * time of day they run at.
+ */
 export async function resetData(sql: Sql) {
   await sql.unsafe(
-    'truncate app.orders, app.order_photos, app.kv, app.assets, app.rate_limits, app.push_subscriptions, app.sessions, app.admins restart identity cascade',
+    'truncate app.orders, app.images, app.kv, app.assets, app.rate_limits, app.push_subscriptions, app.sessions, app.admins restart identity cascade',
   );
   await sql.unsafe(`select setval('app.order_number_seq', 1001, false)`);
+  await setKv(sql, 'catalog', { ...demoCatalog, hours: { ...demoCatalog.hours, open: '00:00', close: '00:00' } });
 }
 
 export function json(body: unknown, headers: Record<string, string> = {}): RequestInit {
   return { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) };
 }
 
-/** A local date `days` from today as YYYY-MM-DD (UTC+5, like the server). */
-export function kzDate(days = 1): string {
-  return new Date(Date.now() + 5 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
-}
-
+/**
+ * A delivery to the centre, as soon as possible, cash: besbarmak 3 900 + Margherita 40 cm 3 900 with
+ * double cheese 500 = 8 300, delivery 600, total 8 900.
+ */
 export function validOrder(overrides: Record<string, unknown> = {}) {
   return {
     clientKey: crypto.randomUUID(),
     lang: 'ru',
-    cityId: 'almaty',
     items: [
-      { serviceId: 'carpet_wool', tariffId: 'deep', length: 3, width: 2, extras: ['stains'] },
-      { serviceId: 'sofa_straight', tariffId: 'std', qty: 3 },
+      { dishId: 'beshbarmak', qty: 1 },
+      { dishId: 'margarita', variantId: 's40', addons: ['cheese'], qty: 1 },
     ],
-    options: [],
-    customer: {
-      name: 'Айгуль',
-      phone: '8 701 123 45 67',
-      address: 'Алматы, ул. Абая 10, кв. 5',
-      date: kzDate(1),
-      slot: '12:00–15:00',
-      comment: 'Домофон 5',
-    },
-    photos: [],
+    fulfilment: 'delivery',
+    zoneId: 'center',
+    services: [],
+    when: 'asap',
+    payment: 'cash',
+    changeFrom: 10000,
+    customer: { name: 'Айгуль', phone: '8 701 123 45 67', address: 'ул. Абая 10, кв. 5, подъезд 2', comment: 'Домофон 5' },
     consent: true,
     website: '',
     ...overrides,
   };
+}
+
+/** The same order with another phone number (orders per phone are limited). */
+export function orderWithPhone(phone: string, overrides: Record<string, unknown> = {}) {
+  const order = validOrder(overrides);
+  return { ...order, customer: { ...order.customer, phone } };
 }
 
 /** A real 1×1 PNG as a data URL. */

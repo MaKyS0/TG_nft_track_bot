@@ -7,6 +7,7 @@ import { createAdmin, resetTwoFactor } from '../src/server/auth';
 import { migrate, type Sql } from '../src/server/db';
 import { API_CSP, FILE_CSP, PAGE_CSP, pageHeaders } from '../src/server/headers';
 import { redact } from '../src/server/log';
+import { demoCatalog } from '../src/shared/demo';
 import { clientIp } from '../src/server/ratelimit';
 import { base32Decode, totp } from '../src/server/totp';
 import { freshDb, json, resetData, TINY_PNG, validOrder } from './helpers';
@@ -243,13 +244,12 @@ describe('access to the cabinet and to orders', () => {
 });
 
 describe('uploaded files', () => {
-  it('serves the logo and order photos as images that cannot run anything', async () => {
+  it('serves the logo and dish photos as images that cannot run anything', async () => {
     const cookie = await session();
     const icons = { '192': TINY_PNG, '512': TINY_PNG, '180': TINY_PNG };
     expect((await app.request('/api/admin/logo', send('POST', { logo: TINY_PNG, icons }, cookie))).status).toBe(200);
-    expect((await postOrder({ ...validOrder(), photos: [TINY_PNG] })).status).toBe(201);
-    const [photo] = await sql`select id, order_id from app.order_photos`;
-    const files = [await app.request('/api/asset/logo'), await app.request(`/api/admin/orders/${photo.order_id}/photos/${photo.id}`, get(cookie))];
+    const { url } = await (await app.request('/api/admin/images', send('POST', { image: TINY_PNG }, cookie))).json();
+    const files = [await app.request('/api/asset/logo'), await app.request(url)];
     for (const res of files) {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('image/png');
@@ -268,7 +268,12 @@ describe('uploaded files', () => {
     const res = await app.request('/api/admin/logo', send('POST', { logo: svg, icons: { '192': html, '512': TINY_PNG, '180': TINY_PNG } }, cookie));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: 'validation', fields: ['logo', 'icon-192'] });
-    expect((await postOrder({ ...validOrder(), photos: [html] })).status).toBe(400);
+    expect((await app.request('/api/admin/images', send('POST', { image: html }, cookie))).status).toBe(400);
+    expect((await app.request('/api/admin/images', send('POST', { image: svg }, cookie))).status).toBe(400);
+    // A dish photo address in the menu can only point at our own photos.
+    const menu = structuredClone(demoCatalog);
+    menu.dishes[0].photo = 'javascript:alert(1)';
+    expect((await app.request('/api/admin/catalog', send('PUT', menu, cookie))).status).toBe(400);
   });
 });
 
@@ -300,9 +305,9 @@ describe('two-step sign-in (TOTP)', () => {
     const parsed = new URL(uri);
     expect(parsed.protocol).toBe('otpauth:');
     expect(parsed.host).toBe('totp');
-    expect(decodeURIComponent(parsed.pathname)).toBe('/Тазала:owner@example.kz');
+    expect(decodeURIComponent(parsed.pathname)).toBe('/Дастархан:owner@example.kz');
     expect(parsed.searchParams.get('secret')).toBe(secret);
-    expect(parsed.searchParams.get('issuer')).toBe('Тазала');
+    expect(parsed.searchParams.get('issuer')).toBe('Дастархан');
     const key = base32Decode(secret);
 
     // Not on until confirmed with a code.
