@@ -31,7 +31,7 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
  * links and selected text use a version dark enough for 4.5:1 on white.
  */
 export function applyAccent(hex: string, root: HTMLElement = document.documentElement) {
-  const accent = parse(hex) ?? parse('#0b6e78')!;
+  const accent = parse(hex) ?? parse('#c2183f')!;
   let strong = accent;
   for (let i = 0; i < 20 && contrast(strong, [255, 255, 255]) < 4.6; i++) strong = mix(strong, INK, 0.12);
   const style = root.style;

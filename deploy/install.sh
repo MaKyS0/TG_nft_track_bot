@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the app for one company on a fresh Ubuntu/Debian server (run as root):
 #
-#   curl -fsSL https://raw.githubusercontent.com/MaKyS0/races/claude/serene-bardeen-73ux73/deploy/install.sh | bash -s -- zakaz.example.kz owner@example.kz
+#   curl -fsSL https://raw.githubusercontent.com/MaKyS0/TG_nft_track_bot/claude/magical-clarke-1aww4p/deploy/install.sh | bash -s -- zakaz.example.kz owner@example.kz
 #
 # Before running: point the domain's A record to this server and open ports 80 and 443.
 # Running it again updates the code; data, passwords and settings stay.
@@ -9,9 +9,9 @@ set -euo pipefail
 
 DOMAIN="${1:?usage: install.sh <domain> <owner email>}"
 EMAIL="${2:?usage: install.sh <domain> <owner email>}"
-REPO="${REPO:-https://github.com/MaKyS0/races.git}"
-BRANCH="${BRANCH:-claude/serene-bardeen-73ux73}"
-DIR="${DIR:-/opt/cleaning}"
+REPO="${REPO:-https://github.com/MaKyS0/TG_nft_track_bot.git}"
+BRANCH="${BRANCH:-claude/magical-clarke-1aww4p}"
+DIR="${DIR:-/opt/food}"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Installing Docker…"

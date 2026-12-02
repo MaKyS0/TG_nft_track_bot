@@ -142,7 +142,7 @@ export const companySchema = z.object({
   tagline: l10nLong.default({ ru: '' }),
   phone: optionalPhone.default(''),
   whatsapp: optionalPhone.default(''),
-  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#D9480F'),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#C2183F'),
   /** Bumped on every logo upload; null when there is no logo. */
   logoVersion: z.number().int().min(1).nullable().default(null),
   instagram: z.string().trim().max(60).default(''),

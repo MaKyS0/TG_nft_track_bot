@@ -1,16 +1,32 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { applyAccent } from '../accent';
 import { lang, t } from '../i18n';
 import { Checkout } from './Checkout';
-import { Done, Privacy } from './Done';
-import { Editor } from './Editor';
-import { Home } from './Home';
-import { catalog, company, editor, loadCatalog, loadFailed, privacyOpen, step } from './store';
+import { DishSheet } from './DishSheet';
+import { Menu } from './Menu';
+import { Privacy, Track } from './Track';
+import { catalog, company, loadCatalog, loadFailed, privacyOpen, sheet, step } from './store';
+
+/** "#/order/<token>": the customer's private status page. */
+function useTrackToken(): string | null {
+  const read = () => /^#\/order\/([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1] ?? null;
+  const [token, setToken] = useState(read());
+  useEffect(() => {
+    const on = () => {
+      setToken(read());
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return token;
+}
 
 export function App() {
+  const token = useTrackToken();
   useEffect(() => {
-    void loadCatalog({ changed: t('pricesChanged'), removed: t('removedItems') });
-    const again = () => document.visibilityState === 'visible' && void loadCatalog({ changed: t('pricesChanged'), removed: t('removedItems') });
+    void loadCatalog(t('menuChanged'));
+    const again = () => document.visibilityState === 'visible' && void loadCatalog(t('menuChanged'));
     document.addEventListener('visibilitychange', again);
     return () => document.removeEventListener('visibilitychange', again);
   }, []);
@@ -27,13 +43,15 @@ export function App() {
     document.documentElement.lang = lang.value;
   }, [lang.value]);
 
+  if (token) return <Track token={token} />;
+
   if (!catalog.value) {
     return (
       <div class="col" style="padding-top:64px">
         {loadFailed.value ? (
           <div class="stack">
             <p>{t('loadError')}</p>
-            <button type="button" class="btn btn-ghost" onClick={() => void loadCatalog({ changed: '', removed: '' })}>
+            <button type="button" class="btn btn-ghost" onClick={() => void loadCatalog(t('menuChanged'))}>
               {t('retry')}
             </button>
           </div>
@@ -46,8 +64,8 @@ export function App() {
 
   return (
     <>
-      {step.value === 'done' ? <Done /> : step.value === 'checkout' ? <Checkout /> : <Home onPrivacy={() => (privacyOpen.value = true)} />}
-      {editor.value && <Editor />}
+      {step.value === 'checkout' ? <Checkout /> : <Menu />}
+      {sheet.value && <DishSheet />}
       {privacyOpen.value && <Privacy onClose={() => (privacyOpen.value = false)} />}
     </>
   );

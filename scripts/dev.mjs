@@ -1,6 +1,6 @@
 // Local development: the API (rebuilt and restarted on every change) plus the Vite dev server,
 // which proxies /api to it. Open http://localhost:5173 (customers) and http://localhost:5173/admin/.
-// DATABASE_URL defaults to a local Postgres database "cleaning_dev" (create it once: createdb cleaning_dev).
+// DATABASE_URL defaults to a local Postgres database "food_dev" (create it once: createdb food_dev).
 import { spawn } from 'node:child_process';
 import { context } from 'esbuild';
 import { serverBuildOptions } from './server-build-options.mjs';
@@ -8,7 +8,7 @@ import { serverBuildOptions } from './server-build-options.mjs';
 const env = {
   ...process.env,
   PORT: '8787',
-  DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/cleaning_dev',
+  DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/food_dev',
   ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'owner@example.kz',
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'dev-password-1',
 };

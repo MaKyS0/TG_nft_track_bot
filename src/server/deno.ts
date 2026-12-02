@@ -17,7 +17,7 @@ if (!url) throw new Error('SUPABASE_DB_URL is not set');
 
 // A showroom for prospective buyers (see showroom.ts): SHOWROOM=1, or a flag that the deployment's own entry file
 // sets before importing this bundle (a function deployed without the Supabase CLI cannot set variables).
-const showroom = Deno.env.get('SHOWROOM') === '1' || (globalThis as { CLEANING_SHOWROOM?: unknown }).CLEANING_SHOWROOM === true;
+const showroom = Deno.env.get('SHOWROOM') === '1' || (globalThis as { APP_SHOWROOM?: unknown }).APP_SHOWROOM === true;
 
 const sql = createSql(url, 3);
 const app = createApp({

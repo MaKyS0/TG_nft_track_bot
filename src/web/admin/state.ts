@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
-import type { Catalog, Company, L10n, Unit } from '../../shared/catalog';
-import type { OrderStatus } from '../../shared/order';
+import type { Catalog, Company, L10n } from '../../shared/catalog';
+import type { Fulfilment, OrderStatus, Payment } from '../../shared/order';
 import type { Quote } from '../../shared/pricing';
 import { ApiError, api } from '../api';
 
@@ -10,14 +10,17 @@ export interface OrderRow {
   status: OrderStatus;
   customerName: string;
   phone: string;
-  city: string | null;
+  fulfilment: Fulfilment;
+  zone: string | null;
   address: string;
-  date: string;
-  slot: string;
+  /** null: as soon as possible */
+  when: string | null;
+  payment: Payment;
+  changeFrom: number | null;
+  paid: boolean;
   total: number;
-  photoCount: number;
   createdAt: string;
-  lines: { categoryName?: L10n; name: L10n; unit: Unit; qty: number; length?: number; width?: number }[];
+  lines: { name: L10n; variant: { id: string; name: L10n; price: number } | null; addons: { id: string; name: L10n; amount: number }[]; qty: number }[];
 }
 
 export interface OrderDetail extends Omit<OrderRow, 'lines'> {
@@ -25,7 +28,6 @@ export interface OrderDetail extends Omit<OrderRow, 'lines'> {
   adminNote: string;
   lang: string;
   quote: Quote;
-  photos: number[];
 }
 
 export interface TelegramInfo {
@@ -52,7 +54,7 @@ export interface Me {
   email: string;
   /** Two-step sign-in is on. */
   totp: boolean;
-  /** The showroom's demo cabinet: orders, prices and the logo only. */
+  /** The showroom's demo cabinet: orders, menu and the logo only. */
   demo: boolean;
   /** This copy is a showroom for prospective buyers: its data goes back to the sample every night. */
   showroom: boolean;
@@ -61,7 +63,7 @@ export interface Me {
 export const me = signal<Me | null | undefined>(undefined);
 export const config = signal<Config | null>(null);
 export const orders = signal<OrderRow[]>([]);
-export const counts = signal<Counts>({ new: 0, confirmed: 0, done: 0, cancelled: 0 });
+export const counts = signal<Counts>({ new: 0, cooking: 0, delivering: 0, ready: 0, done: 0, cancelled: 0 });
 export const stats = signal<Stats | null>(null);
 export const filter = signal<OrderStatus | 'all'>('new');
 export const fresh = signal<Set<number>>(new Set());
@@ -140,15 +142,21 @@ export async function loadOrders() {
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   new: 'Новый',
-  confirmed: 'Подтверждён',
+  cooking: 'Готовится',
+  delivering: 'В пути',
+  ready: 'Готов к выдаче',
   done: 'Выполнен',
   cancelled: 'Отменён',
 };
 
 export const STATUS_TABS: { value: OrderStatus | 'all'; label: string }[] = [
   { value: 'new', label: 'Новые' },
-  { value: 'confirmed', label: 'Подтверждённые' },
+  { value: 'cooking', label: 'Готовятся' },
+  { value: 'delivering', label: 'В пути' },
+  { value: 'ready', label: 'К выдаче' },
   { value: 'done', label: 'Выполненные' },
   { value: 'cancelled', label: 'Отменённые' },
   { value: 'all', label: 'Все' },
 ];
+
+export const PAYMENT_LABEL: Record<Payment, string> = { cash: 'Наличные', card: 'Картой', kaspi: 'Kaspi перевод' };

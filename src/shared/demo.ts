@@ -237,7 +237,7 @@ export const demoCompany: Company = {
   tagline: { ru: 'Горячая еда с доставкой по городу', kk: 'Қала бойынша ыстық тағам жеткізу' },
   phone: '77001234567',
   whatsapp: '77001234567',
-  accent: '#D9480F',
+  accent: '#C2183F',
   logoVersion: null,
   instagram: '',
 };

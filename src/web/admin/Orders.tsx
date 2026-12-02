@@ -1,6 +1,6 @@
 import { useEffect } from 'preact/hooks';
-import { formatVisitDate, lineTitle } from '../../shared/describe';
-import { formatMoney, pluralRu, qtyLabel } from '../../shared/format';
+import { lineSummary, whenLabel } from '../../shared/describe';
+import { formatMoney, pluralRu } from '../../shared/format';
 import { counts, filter, fresh, loadOrders, orders, STATUS_TABS, stats } from './state';
 
 const dayFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
@@ -77,11 +77,16 @@ export function Orders() {
                 <span class="no">№{o.number}</span>
                 <span class="when">{createdLabel(o.createdAt)}</span>
               </div>
-              <div class="who">{[o.customerName, o.city].filter(Boolean).join(', ')}</div>
-              <div class="what">{o.lines.map((l) => `${lineTitle({ categoryName: l.categoryName ?? { ru: '' }, name: l.name }, 'ru')}, ${qtyLabel(l.unit, l.qty, 'ru')}`).join('; ')}</div>
+              <div class="who">{o.customerName}</div>
+              <div class="what">{o.lines.map((l) => lineSummary(l, 'ru')).join('; ')}</div>
               <div class="r4">
-                <span>{`${formatVisitDate(o.date, 'ru')}, ${o.slot}`}</span>
-                <span class="sum">{formatMoney(o.total)}</span>
+                <span class={o.when ? '' : 'asap'}>
+                  {o.fulfilment === 'delivery' ? `Доставка${o.zone ? `, ${o.zone}` : ''}` : 'Самовывоз'}, {whenLabel(o.when, new Date(), 'ru')}
+                </span>
+                <span class="sum">
+                  {formatMoney(o.total)}
+                  {o.paid && <span class="paid-mark"> оплачен</span>}
+                </span>
               </div>
             </a>
           ))}

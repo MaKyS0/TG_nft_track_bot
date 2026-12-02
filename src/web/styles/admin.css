@@ -88,7 +88,7 @@ body.admin {
     border-top: 1px solid var(--line);
     padding-bottom: var(--safe-b);
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .a-tabbar a {
@@ -239,7 +239,7 @@ body.admin {
   border-left-color: var(--tape);
 }
 
-.o-row.s-confirmed {
+.o-row.s-cooking {
   border-left-color: var(--accent);
 }
 
@@ -323,7 +323,7 @@ body.admin {
   color: var(--tape-ink);
 }
 
-.status.s-confirmed {
+.status.s-cooking {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -428,7 +428,7 @@ body.admin {
 }
 
 .ed-card.off {
-  background: #f7f9f8;
+  background: var(--sunken);
   border-style: dashed;
 }
 
@@ -711,4 +711,284 @@ body.admin {
   flex: 1;
   height: 1px;
   background: var(--line);
+}
+
+/* Delivery statuses */
+.o-row.s-delivering,
+.o-row.s-ready {
+  border-left-color: #2747d9;
+}
+
+.o-row.s-cancelled {
+  opacity: 0.6;
+}
+
+.status.s-delivering,
+.status.s-ready {
+  background: #e6ebfd;
+  color: #1d36a8;
+}
+
+.status.s-cancelled {
+  text-decoration: line-through;
+}
+
+/* "As soon as possible" stands out in the list: it is the kitchen's queue. */
+.asap {
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+
+.paid-mark {
+  color: #12553a;
+  font-weight: 650;
+}
+
+/* Order lines in the cabinet */
+.card .line {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.line-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--sunken);
+  display: block;
+}
+
+.line-title {
+  font-weight: 600;
+}
+
+.line-meta {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+.line-price {
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.order-extra {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.order-extra:last-child {
+  border-bottom: 0;
+}
+
+/* Menu editor */
+.ed-section > h2 {
+  margin-bottom: 6px;
+}
+
+.ed-dish {
+  margin-top: 8px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.ed-dish.off .ed-dish-name {
+  color: var(--ink-3);
+}
+
+.ed-dish.off img {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.ed-dish.hidden {
+  border-style: dashed;
+  background: var(--sunken);
+}
+
+.ed-dish-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+}
+
+.ed-dish-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ed-dish-head img,
+.ed-thumb {
+  flex: none;
+  width: 56px;
+  height: 42px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--sunken);
+}
+
+.ed-dish-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+
+.ed-dish-row .toggle {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.ed-dish-body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ed-dish-body .input,
+.ed-dish-body .select,
+.ed-dish-body .textarea {
+  min-height: 44px;
+  padding: 9px 12px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+
+.ed-dish-body > :first-child {
+  margin-top: 12px;
+}
+
+.ed-photo {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.ed-photo img,
+.ed-photo-empty {
+  width: 128px;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--sunken);
+}
+
+.ed-photo-empty {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--ink-3);
+  border: 1.5px dashed var(--line-strong);
+}
+
+.ed-choices {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.ed-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr 110px auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 560px) {
+  .ed-choice {
+    grid-template-columns: 1fr 110px;
+  }
+
+  .ed-choice > :nth-child(2) {
+    display: none;
+  }
+}
+
+.ed-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.ed-row.three {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+
+.ed-card > * + * {
+  margin-top: 10px;
+}
+
+.ed-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Working days */
+.ed-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ed-day {
+  position: relative;
+  min-width: 44px;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.ed-day input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.ed-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.ed-day:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

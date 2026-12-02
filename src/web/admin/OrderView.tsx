@@ -1,19 +1,28 @@
-import { ChevronLeft, MapPin, Phone } from 'lucide-preact';
+import { ChevronLeft, MapPin, MessageCircle, Phone } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { formatVisitDate, fullAddress, lineSize, lineTitle } from '../../shared/describe';
+import { lineAddons, lineTitle, whenLabel } from '../../shared/describe';
 import { formatMoney, formatPhone, l10n } from '../../shared/format';
-import type { OrderStatus } from '../../shared/order';
+import type { Fulfilment, OrderStatus } from '../../shared/order';
 import { api } from '../api';
-import { ChatPhoneIcon } from '../icons';
 import { createdLabel } from './Orders';
-import { config, loadOrders, type OrderDetail, onAuthError, STATUS_LABEL } from './state';
+import { config, loadOrders, type OrderDetail, onAuthError, PAYMENT_LABEL, STATUS_LABEL } from './state';
 
-const NEXT: Record<OrderStatus, { primary?: [OrderStatus, string]; secondary?: [OrderStatus, string] }> = {
-  new: { primary: ['confirmed', 'Подтвердить'], secondary: ['cancelled', 'Отменить'] },
-  confirmed: { primary: ['done', 'Выполнен'], secondary: ['cancelled', 'Отменить'] },
-  done: { secondary: ['confirmed', 'Вернуть в работу'] },
-  cancelled: { secondary: ['new', 'Восстановить'] },
-};
+/** The next step for the kitchen, and the way back. Delivery goes through "on the way", pickup through "ready". */
+function next(status: OrderStatus, f: Fulfilment): { primary?: [OrderStatus, string]; secondary?: [OrderStatus, string] } {
+  switch (status) {
+    case 'new':
+      return { primary: ['cooking', 'Начать готовить'], secondary: ['cancelled', 'Отменить'] };
+    case 'cooking':
+      return { primary: f === 'delivery' ? ['delivering', 'Передать курьеру'] : ['ready', 'Готов к выдаче'], secondary: ['cancelled', 'Отменить'] };
+    case 'delivering':
+    case 'ready':
+      return { primary: ['done', f === 'delivery' ? 'Доставлен' : 'Выдан'], secondary: ['cooking', 'Вернуть в «Готовится»'] };
+    case 'done':
+      return { secondary: [f === 'delivery' ? 'delivering' : 'ready', 'Вернуть на шаг назад'] };
+    case 'cancelled':
+      return { secondary: ['new', 'Восстановить'] };
+  }
+}
 
 export function OrderView({ id }: { id: number }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
@@ -52,8 +61,22 @@ export function OrderView({ id }: { id: number }) {
 
   const q = order.quote;
   const company = config.value?.company;
-  const address = fullAddress(order.city, order.address);
-  const wa = `https://wa.me/${order.phone}?text=${encodeURIComponent(`Здравствуйте, ${order.customerName}! Это ${company?.name ?? 'химчистка'}, по заказу №${order.number}.`)}`;
+  const address = order.address;
+  const wa = `https://wa.me/${order.phone}?text=${encodeURIComponent(`Здравствуйте, ${order.customerName}! Это ${company?.name ?? 'кафе'}, по заказу №${order.number}.`)}`;
+
+  async function setPaid(paid: boolean) {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await api('PATCH', `/admin/orders/${order.id}`, { paid });
+      setOrder({ ...order, paid });
+      void loadOrders();
+    } catch (e) {
+      onAuthError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function setStatus(status: OrderStatus) {
     if (!order) return;
@@ -82,7 +105,7 @@ export function OrderView({ id }: { id: number }) {
     }
   }
 
-  const next = NEXT[order.status];
+  const step = next(order.status, order.fulfilment);
 
   return (
     <div class="col a-page">
@@ -102,7 +125,14 @@ export function OrderView({ id }: { id: number }) {
 
       <div class="card">
         <div class="big-num">{formatMoney(order.total)}</div>
-        <p class="small muted">Оплата после чистки</p>
+        <p class="small">
+          {PAYMENT_LABEL[order.payment]}
+          {order.payment === 'cash' && order.changeFrom ? `, сдача с ${formatMoney(order.changeFrom)}` : ''}
+        </p>
+        <label class="toggle" style="margin-top:10px">
+          <input type="checkbox" checked={order.paid} disabled={busy} onChange={(e) => void setPaid((e.target as HTMLInputElement).checked)} />
+          Оплачено
+        </label>
       </div>
 
       <div class="card">
@@ -115,52 +145,52 @@ export function OrderView({ id }: { id: number }) {
             <Phone size={18} /> Позвонить
           </a>
           <a class="btn btn-ghost btn-small" href={wa} target="_blank" rel="noopener">
-            <ChatPhoneIcon size={18} /> WhatsApp
+            <MessageCircle size={18} /> WhatsApp
           </a>
         </div>
         <hr class="rule" style="margin:14px 0" />
         <div class="kv">
-          <div>{address}</div>
-          <div class="muted">{`${formatVisitDate(order.date, 'ru')}, ${order.slot}`}</div>
+          <div>
+            <b>{order.fulfilment === 'delivery' ? `Доставка${order.zone ? `, ${order.zone}` : ''}` : 'Самовывоз'}</b>
+          </div>
+          <div class={order.when ? '' : 'asap'}>{whenLabel(order.when, new Date(), 'ru')}</div>
+          {order.fulfilment === 'delivery' && <div>{address}</div>}
         </div>
-        <div class="actions">
-          <a class="btn btn-ghost btn-small" href={`https://2gis.kz/search/${encodeURIComponent(address)}`} target="_blank" rel="noopener">
-            <MapPin size={18} /> Открыть в 2ГИС
-          </a>
-        </div>
+        {order.fulfilment === 'delivery' && address && (
+          <div class="actions">
+            <a class="btn btn-ghost btn-small" href={`https://2gis.kz/search/${encodeURIComponent(address)}`} target="_blank" rel="noopener">
+              <MapPin size={18} /> Открыть в 2ГИС
+            </a>
+          </div>
+        )}
       </div>
 
       <div class="card" style="padding:0">
         {q.lines.map((l, i) => (
-          <div class="line" key={i} style="grid-template-columns:minmax(0,1fr) auto">
+          <div class="line" key={i}>
+            {l.photo ? <img class="line-photo" src={l.photo} alt="" width="48" height="48" loading="lazy" /> : <span class="line-photo" />}
             <div>
-              <div class="line-title">{lineTitle(l, 'ru')}</div>
-              <div class="line-meta">
-                {[lineSize(l, 'ru'), l10n(l.tariffName, 'ru'), `${formatMoney(l.unitPrice)} за ед.`].join(', ')}
-                {l.minChargeApplied ? ', минимум за вещь' : ''}
+              <div class="line-title">
+                {l.qty} × {lineTitle(l, 'ru')}
               </div>
-              {l.extras.length > 0 && <div class="line-meta">{l.extras.map((x) => `${l10n(x.name, 'ru')} ${formatMoney(x.amount)}`).join('; ')}</div>}
+              {lineAddons(l, 'ru') && <div class="line-meta">{lineAddons(l, 'ru')}</div>}
+              <div class="line-meta">{`${formatMoney(l.unitPrice)} за шт.`}</div>
             </div>
             <span class="line-price">{formatMoney(l.total)}</span>
           </div>
         ))}
-        {q.options.map((o) => (
+        {q.delivery && (
+          <div class="order-extra">
+            <span>Доставка</span>
+            <span class="num">{q.delivery.free ? 'бесплатно' : formatMoney(q.delivery.price)}</span>
+          </div>
+        )}
+        {q.services.map((o) => (
           <div class="order-extra" key={o.id}>
             <span>{l10n(o.name, 'ru')}</span>
-            <span class="num">{formatMoney(o.amount)}</span>
+            <span class="num">{o.amount ? formatMoney(o.amount) : 'да'}</span>
           </div>
         ))}
-        {q.city && q.city.amount !== 0 && (
-          <div class="order-extra">
-            <span>{`${l10n(q.city.name, 'ru')}, ${q.city.percent > 0 ? '+' : ''}${q.city.percent}%`}</span>
-            <span class="num">{formatMoney(q.city.amount)}</span>
-          </div>
-        )}
-        {q.minOrderApplied && (
-          <div class="order-extra">
-            <span>{`Минимальный заказ ${formatMoney(q.minOrder)}`}</span>
-          </div>
-        )}
       </div>
 
       {order.comment && (
@@ -170,26 +200,13 @@ export function OrderView({ id }: { id: number }) {
         </div>
       )}
 
-      {order.photos.length > 0 && (
-        <div class="card">
-          <h3>Фото</h3>
-          <div class="photo-grid">
-            {order.photos.map((p) => (
-              <a key={p} href={`/api/admin/orders/${order.id}/photos/${p}`} target="_blank" rel="noopener">
-                <img src={`/api/admin/orders/${order.id}/photos/${p}`} alt="Фото от клиента" loading="lazy" />
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div class="card">
         <label class="field">
           <span class="label">Заметка для себя</span>
           <textarea
             class="textarea"
             value={note}
-            placeholder="Например: перезвонить после 18:00, нужен экстрактор"
+            placeholder="Например: курьер Ерлан, позвонить за 10 минут"
             onInput={(e) => {
               setNote((e.target as HTMLTextAreaElement).value);
               setNoteState('idle');
@@ -201,14 +218,14 @@ export function OrderView({ id }: { id: number }) {
       </div>
 
       <div class="status-bar">
-        {next.secondary && (
-          <button type="button" class="btn btn-ghost" disabled={busy} onClick={() => void setStatus(next.secondary![0])}>
-            {next.secondary[1]}
+        {step.secondary && (
+          <button type="button" class="btn btn-ghost" disabled={busy} onClick={() => void setStatus(step.secondary![0])}>
+            {step.secondary[1]}
           </button>
         )}
-        {next.primary && (
-          <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void setStatus(next.primary![0])}>
-            {next.primary[1]}
+        {step.primary && (
+          <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void setStatus(step.primary![0])}>
+            {step.primary[1]}
           </button>
         )}
       </div>

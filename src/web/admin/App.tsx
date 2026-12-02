@@ -1,20 +1,22 @@
-import { ClipboardList, Eye, Settings as SettingsIcon, ShieldAlert, Tags } from 'lucide-preact';
+import { ClipboardList, Eye, Settings as SettingsIcon, ShieldAlert, Truck, UtensilsCrossed } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { applyAccent } from '../accent';
 import { ApiError, api } from '../api';
 import { Field } from '../components/ui';
 import { OrderView } from './OrderView';
 import { Orders } from './Orders';
-import { Prices } from './Prices';
+import { DeliveryEditor } from './DeliveryEditor';
+import { MenuEditor } from './MenuEditor';
 import { Settings } from './Settings';
 import { config, counts, loadConfig, loadMe, loadOrders, me } from './state';
 
-type Route = { name: 'orders' } | { name: 'order'; id: number } | { name: 'prices' } | { name: 'settings' };
+type Route = { name: 'orders' } | { name: 'order'; id: number } | { name: 'menu' } | { name: 'delivery' } | { name: 'settings' };
 
 function parse(hash: string): Route {
   const m = /^#\/order\/(\d+)/.exec(hash);
   if (m) return { name: 'order', id: Number(m[1]) };
-  if (hash.startsWith('#/prices')) return { name: 'prices' };
+  if (hash.startsWith('#/menu')) return { name: 'menu' };
+  if (hash.startsWith('#/delivery')) return { name: 'delivery' };
   if (hash.startsWith('#/settings')) return { name: 'settings' };
   return { name: 'orders' };
 }
@@ -75,7 +77,7 @@ function DemoEntrance() {
       <button type="button" class="btn btn-ghost btn-block" disabled={busy} onClick={() => void enter()}>
         <Eye size={18} /> {busy ? 'Открываем…' : 'Открыть демо-кабинет'}
       </button>
-      <p class="tiny muted">Без пароля. Можно менять цены, заказы и логотип: каждую ночь всё возвращается к образцу.</p>
+      <p class="tiny muted">Без пароля. Можно менять меню, фото, заказы и логотип: каждую ночь всё возвращается к образцу.</p>
       {error && (
         <div class="notice error" role="alert">
           {error}
@@ -113,7 +115,7 @@ function Login() {
   return (
     <form class="login stack" style="--gap:16px" onSubmit={submit}>
       <h1>Кабинет</h1>
-      <p class="muted">Заказы, цены и настройки вашей химчистки.</p>
+      <p class="muted">Заказы, меню и доставка вашего кафе.</p>
       <Field label="Почта" htmlFor="l-email">
         <input id="l-email" class="input" type="email" autoComplete="username" required value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
       </Field>
@@ -150,7 +152,8 @@ function Login() {
 
 const NAV = [
   { name: 'orders', href: '#/orders', label: 'Заказы', Icon: ClipboardList },
-  { name: 'prices', href: '#/prices', label: 'Цены', Icon: Tags },
+  { name: 'menu', href: '#/menu', label: 'Меню', Icon: UtensilsCrossed },
+  { name: 'delivery', href: '#/delivery', label: 'Доставка', Icon: Truck },
   { name: 'settings', href: '#/settings', label: 'Настройки', Icon: SettingsIcon },
 ] as const;
 
@@ -203,7 +206,7 @@ export function AdminApp() {
             <div class="notice demo-banner" role="note">
               <Eye size={20} aria-hidden="true" />
               <span>
-                <b>Демо-кабинет.</b> Меняйте цены, статусы заказов и логотип, оформите заказ на сайте и посмотрите, как он приходит.
+                <b>Демо-кабинет.</b> Меняйте меню и фото, статусы заказов и логотип, оформите заказ на сайте и посмотрите, как он приходит.
                 Каждую ночь всё возвращается к образцу.
               </span>
             </div>
@@ -221,7 +224,8 @@ export function AdminApp() {
         )}
         {route.name === 'orders' && <Orders />}
         {route.name === 'order' && <OrderView id={route.id} />}
-        {route.name === 'prices' && <Prices />}
+        {route.name === 'menu' && <MenuEditor />}
+        {route.name === 'delivery' && <DeliveryEditor />}
         {route.name === 'settings' && <Settings />}
       </main>
       <nav class="a-tabbar" aria-label="Разделы">

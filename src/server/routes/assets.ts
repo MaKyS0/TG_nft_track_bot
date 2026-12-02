@@ -6,7 +6,7 @@ import { FILE_CSP } from '../headers';
 import { getCompany } from '../repo';
 
 const ASSETS = new Set(['logo', 'icon-192', 'icon-512', 'icon-180']);
-const PAPER = '#F2F5F4';
+const PAPER = '#F6F5F2';
 
 export function assetRoutes({ sql }: { sql: Sql }) {
   const r = new Hono<AppEnv>();
@@ -56,14 +56,14 @@ export function assetRoutes({ sql }: { sql: Sql }) {
       id: admin ? '/admin/' : '/',
       name: admin ? `${company.name}: заказы` : company.name,
       short_name: admin ? 'Заказы' : company.name.slice(0, 24),
-      description: admin ? 'Заказы и цены' : l10n(company.tagline, 'ru'),
+      description: admin ? 'Заказы, меню и доставка' : l10n(company.tagline, 'ru'),
       lang: 'ru',
       start_url: admin ? '/admin/' : '/',
       scope: admin ? '/admin/' : '/',
       display: 'standalone',
       orientation: 'portrait',
       background_color: PAPER,
-      theme_color: admin ? '#0F1E2A' : company.accent,
+      theme_color: admin ? '#1B1A17' : company.accent,
       icons,
     };
     c.header('Content-Type', 'application/manifest+json; charset=utf-8');

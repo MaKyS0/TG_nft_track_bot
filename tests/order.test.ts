@@ -3,7 +3,7 @@ import { lineAddons, lineSummary, lineTitle, whenLabel } from '../src/shared/des
 import { orderInputSchema } from '../src/shared/order';
 
 const base = {
-  clientKey: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+  clientKey: '7c9e6679-7425-40de-944b-e07fc1f90ae7', // gitleaks:allow (a test UUID, not a secret)
   items: [{ dishId: 'margarita', variantId: 's40', addons: ['cheese'], qty: 1 }],
   fulfilment: 'delivery',
   zoneId: 'center',

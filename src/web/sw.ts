@@ -14,11 +14,16 @@ precacheAndRoute(self.__WB_MANIFEST);
 
 // Both apps open offline: the cabinet under /admin/, the customer app everywhere else.
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/admin/index.html'), { allowlist: [/^\/admin(\/|$)/] }));
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/admin(\/|$)/, /^\/api\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/admin(\/|$)/, /^\/api\//, /^\/demo\//] }));
 
-// The price list: fresh when online, the last copy when not.
+// The menu: fresh when online, the last copy when not.
 registerRoute(({ url }) => url.pathname === '/api/catalog', new NetworkFirst({ cacheName: 'catalog', networkTimeoutSeconds: 5 }));
 registerRoute(({ url }) => url.pathname.startsWith('/api/asset/'), new CacheFirst({ cacheName: 'assets', plugins: [new ExpirationPlugin({ maxEntries: 20 })] }));
+// Dish photos never change under the same address: keep the last few hundred for a quick menu.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && (url.pathname.startsWith('/api/img/') || url.pathname.startsWith('/demo/')),
+  new CacheFirst({ cacheName: 'photos', plugins: [new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 30 * 24 * 3600 })] }),
+);
 
 self.addEventListener('push', (event) => {
   let data = { title: 'Новый заказ', body: '', url: '/admin/', tag: 'order' };

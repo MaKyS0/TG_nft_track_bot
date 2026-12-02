@@ -1,4 +1,5 @@
-// End-to-end: a customer orders, the owner sees and confirms it, changes a price, the customer sees the new price.
+// End-to-end: a customer orders food, follows it on the private order page, the owner starts cooking it, takes a dish
+// off the menu and uploads a photo, and the customer sees each change.
 // Pages must load under the Content-Security-Policy without a single violation. In local mode the owner also
 // turns on two-step sign-in and signs in again with a code from the "authenticator app".
 //
@@ -7,7 +8,7 @@
 //   BASE_URL=https://… ADMIN_EMAIL=… ADMIN_PASSWORD=… node e2e/flow.mjs     runs against a deployed copy
 //
 // Local mode needs TEST_DATABASE_URL (default postgres://postgres:postgres@localhost:5432/postgres) and `npm run build`.
-// The price change is reverted at the end, so a deployed copy keeps its prices.
+// The menu change is reverted, and photos are only uploaded locally, so a deployed copy keeps its menu.
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -24,6 +25,7 @@ let EMAIL = process.env.ADMIN_EMAIL ?? 'owner@example.kz';
 let PASSWORD = process.env.ADMIN_PASSWORD ?? 'e2e-password-123';
 const SHOWROOM = process.env.E2E_SHOWROOM === '1';
 const cleanup = [];
+const pages = [];
 
 function step(text) {
   console.log(`· ${text}`);
@@ -56,6 +58,7 @@ async function watchedPage(browser, name, errors) {
     document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)),
   );
   const page = await context.newPage();
+  pages.push([name, page]);
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => {
     if (m.type() === 'error' && /CSP violation|Content Security Policy/i.test(m.text())) errors.push(`${name}: ${m.text()}`);
@@ -65,7 +68,7 @@ async function watchedPage(browser, name, errors) {
 
 async function startLocal() {
   const base = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
-  const name = `cleaning_e2e_${Date.now()}`;
+  const name = `food_e2e_${Date.now()}`;
   const admin = postgres(base, { max: 1, onnotice: () => {} });
   await admin.unsafe(`create database ${name}`);
   await admin.end();
@@ -128,39 +131,42 @@ async function main() {
   step('the page carries a strict Content-Security-Policy');
   await customer.evaluate(() => localStorage.clear());
   await customer.reload();
-  step('customer chooses the city and a wool carpet 4 × 2,5 m, deep, with stains');
-  await customer.locator('#city').selectOption('almaty');
-  await customer.getByRole('button', { name: /^Ковры/ }).click();
-  await customer.getByRole('radio', { name: 'Шерсть' }).click();
-  await customer.locator('#len').fill('4');
-  await customer.locator('#wid').fill('2,5');
-  await customer.getByRole('radio', { name: /Глубокая/ }).click();
-  await customer.getByText('Сложные пятна').click();
-  // 10 m² × 1300 = 13000 + 1500
-  await expectText(customer.locator('.foot-total .amount'), money(14500), 'carpet line');
-  await customer.getByRole('button', { name: 'Добавить в заказ' }).click();
+  step('customer opens Margarita, picks 40 cm with double cheese and adds it');
+  await customer.getByRole('button', { name: 'Маргарита', exact: true }).click();
+  const sheet = customer.getByRole('dialog', { name: 'Маргарита' });
+  await sheet.getByRole('radio', { name: /40 см/ }).check();
+  await sheet.getByText('Двойной сыр').click();
+  await expectText(sheet.locator('.add-btn .num'), money(4400), 'dish sheet price');
+  await sheet.getByRole('button', { name: /Добавить в корзину/ }).click();
+  await sheet.waitFor({ state: 'detached' });
 
-  step('adds a straight sofa, 3 seats, standard');
-  await customer.getByRole('button', { name: /^Мягкая мебель/ }).click();
-  await expectText(customer.locator('.foot-total .amount'), money(7500), 'sofa line');
-  await customer.getByRole('button', { name: 'Добавить в заказ' }).click();
-  await expectText(customer.locator('.bar .amount'), money(22000), 'order total');
+  step('adds beshbarmak with the quick "+" button');
+  await customer.getByRole('button', { name: 'Добавить Бешбармак', exact: true }).click();
+  await expectText(customer.locator('.cart-btn .amount'), money(8300), 'cart bar');
 
-  step('checks out with pick-up and delivery (+2 000 ₸)');
-  await customer.locator('.bar').getByRole('button', { name: 'Оформить' }).click();
+  step('checks out: delivery to the centre (+600 ₸), cash with change from 10 000');
+  await customer.locator('.cart-btn').click();
+  await customer.getByRole('heading', { name: 'Оформление заказа' }).waitFor();
+  await customer.locator('#f-zone').getByText('Центр').click();
+  await customer.locator('#f-address').fill('ул. Тестовая, 1, кв. 5');
+  if (await customer.locator('#f-when').count()) {
+    // The café is closed right now: the order goes for the first time on offer.
+    await customer.locator('#f-when').selectOption({ index: 1 });
+  }
+  await customer.locator('#f-payment').getByText('Наличными').click();
+  await customer.locator('#f-change').fill('10000');
   await customer.locator('#f-name').fill('Тест Е2Е');
   await customer.locator('#f-phone').fill('8 701 000 00 01');
-  await customer.locator('#f-address').fill('ул. Тестовая, 1');
-  await customer.locator('.day').nth(1).click();
-  await customer.locator('.slots .chip').first().click();
-  await customer.getByText('Забрать и привезти ковры').click();
-  await expectText(customer.locator('.bar .amount'), money(24000), 'total with pick-up');
+  await expectText(customer.locator('.totals .grand .num'), money(8900), 'total with delivery');
   await customer.locator('#f-consent').check();
-  await customer.getByRole('button', { name: 'Отправить заказ' }).click();
-  const title = customer.getByRole('heading', { name: /Заказ №\d+ принят/ });
+  await customer.locator('.bar').getByRole('button', { name: /Заказать/ }).click();
+  const title = customer.getByRole('heading', { name: /Заказ №\d+/ });
   await title.waitFor({ timeout: 15000 });
   const number = Number((await title.innerText()).match(/№(\d+)/)[1]);
-  step(`order №${number} accepted`);
+  const trackUrl = customer.url();
+  if (!/#\/order\/[A-Za-z0-9_-]{43}$/.test(trackUrl)) throw new Error(`no private order link: ${trackUrl}`);
+  await expectText(customer.locator('.track-status'), 'Принят', 'status on the order page');
+  step(`order №${number} accepted, the customer is on its private page`);
 
   // ---------------------------------------------------------------- owner
   const owner = await watchedPage(browser, 'owner', pageErrors);
@@ -171,45 +177,54 @@ async function main() {
   await owner.getByRole('button', { name: 'Войти' }).click();
   const row = owner.locator('.o-row', { hasText: `№${number}` });
   await row.waitFor({ timeout: 15000 });
-  await expectText(row.locator('.sum'), money(24000), 'order in the list');
+  await expectText(row.locator('.sum'), money(8900), 'order in the list');
   await row.click();
-  await expectText(owner.locator('.big-num'), money(24000), 'order card total');
-  step('confirms it');
-  await owner.getByRole('button', { name: 'Подтвердить' }).click();
-  await expectText(owner.locator('.status').first(), 'Подтверждён', 'status after confirming');
+  await expectText(owner.locator('.big-num'), money(8900), 'order card total');
+  await owner.getByText('Маргарита, 40 см').waitFor();
+  await owner.getByText(/сдача с 10/).waitFor();
+  step('starts cooking it');
+  await owner.getByRole('button', { name: 'Начать готовить' }).click();
+  await expectText(owner.locator('.status').first(), 'Готовится', 'status after starting');
 
-  step('raises the deep price of wool carpets to 1 500 ₸/m²');
-  await owner.goto(`${BASE}/admin/#/prices`);
-  await owner.locator('.ed-card input').first().waitFor();
-  const woolCard = async () => {
-    await owner.evaluate(() => {
-      for (const input of document.querySelectorAll('.ed-card input')) {
-        if (input.value === 'Шерсть') input.closest('.ed-card')?.setAttribute('data-e2e', 'wool');
-      }
-    });
-    return owner.locator('[data-e2e=wool] label', { hasText: 'Глубокая' }).locator('input');
-  };
-  const deep = await woolCard();
-  const before = await deep.inputValue();
-  await deep.fill('1500');
+  step('the customer sees "cooking" on the order page');
+  await customer.reload();
+  await expectText(customer.locator('.track-status'), 'Готовится', 'status on the order page after the change');
+
+  step('owner marks beshbarmak as out of stock');
+  await owner.goto(`${BASE}/admin/#/menu`);
+  const beshRow = owner.locator('.ed-dish-row', { hasText: 'Бешбармак' });
+  await beshRow.waitFor();
+  await beshRow.getByText('В наличии').click();
   await owner.getByRole('button', { name: 'Сохранить' }).click();
-  await owner.getByText('Цены сохранены.').waitFor();
+  await owner.getByText('Меню сохранено.').waitFor();
 
-  step('the customer sees the new price right away');
+  step('the customer sees it greyed out right away');
   await customer.getByRole('button', { name: 'Новый заказ' }).click();
   await customer.reload();
-  await customer.getByRole('button', { name: /^Ковры/ }).click();
-  await customer.getByRole('radio', { name: 'Шерсть' }).click();
-  await customer.locator('#len').fill('4');
-  await customer.locator('#wid').fill('2,5');
-  await customer.getByRole('radio', { name: /Глубокая/ }).click();
-  await expectText(customer.locator('.foot-total .amount'), money(15000), 'carpet line after the price change');
+  const besh = customer.getByRole('button', { name: 'Бешбармак', exact: true });
+  await besh.waitFor();
+  if (!(await besh.isDisabled())) throw new Error('an out-of-stock dish can still be opened');
 
-  step(`puts the price back (${before})`);
-  const deepAgain = await woolCard();
-  await deepAgain.fill(before);
+  step('puts beshbarmak back on');
+  await beshRow.getByText('В наличии').click();
   await owner.getByRole('button', { name: 'Сохранить' }).click();
-  await owner.getByText('Цены сохранены.').waitFor();
+  await owner.getByText('Меню сохранено.').waitFor();
+
+  if (local) {
+    step('owner uploads a new photo for Caesar salad; the customer sees it');
+    const caesar = owner.locator('.ed-dish', { hasText: 'Цезарь с курицей' });
+    await caesar.locator('.ed-dish-head').click();
+    await caesar.locator('input[type=file]').setInputFiles('public/icons/icon-512.png');
+    await caesar.locator('.ed-photo img[src^="/api/img/"]').waitFor({ timeout: 15000 });
+    await owner.getByRole('button', { name: 'Сохранить' }).click();
+    await owner.getByText('Меню сохранено.').waitFor();
+    await customer.reload();
+    const photo = customer.getByRole('button', { name: 'Цезарь с курицей', exact: true }).locator('img');
+    const src = await photo.getAttribute('src');
+    if (!src?.startsWith('/api/img/')) throw new Error(`the new photo is not on the menu: ${src}`);
+    const img = await customer.request.get(`${BASE}${src}`);
+    if (!img.ok() || !/^image\/(webp|jpeg|png)$/.test(img.headers()['content-type'] ?? '')) throw new Error('the uploaded photo is not served as an image');
+  }
 
   if (local) {
     // Only on the throwaway local copy: on a deployed copy this would switch on 2FA for the real owner.
@@ -276,13 +291,13 @@ async function main() {
     await direct.locator('.demo-banner').waitFor();
     if ((await direct.evaluate(() => location.hash)) !== '#/orders') throw new Error('the #demo link was not cleared');
 
-    step('the demo cabinet changes prices but not the owner account or notifications');
-    await buyer.goto(`${BASE}/admin/#/prices`);
-    await buyer.locator('.ed-card input').first().waitFor();
-    const firstPrice = buyer.locator('.ed-card input[inputmode="numeric"]').first();
-    await firstPrice.fill('999');
+    step('the demo cabinet changes the menu but not the owner account or notifications');
+    await buyer.goto(`${BASE}/admin/#/menu`);
+    const demoDish = buyer.locator('.ed-dish-row', { hasText: 'Плов' });
+    await demoDish.waitFor();
+    await demoDish.getByText('В наличии').click();
     await buyer.getByRole('button', { name: 'Сохранить' }).click();
-    await buyer.getByText('Цены сохранены.').waitFor();
+    await buyer.getByText('Меню сохранено.').waitFor();
     await buyer.goto(`${BASE}/admin/#/settings`);
     await buyer.getByRole('heading', { name: 'Демо-данные' }).waitFor();
     if (await buyer.locator('#pw-cur').count()) throw new Error('the demo cabinet shows the password change');
@@ -295,14 +310,14 @@ async function main() {
     await buyer.getByRole('heading', { name: 'Демо-данные' }).scrollIntoViewIfNeeded();
     await shot(buyer, 'demo-settings');
 
-    step('"back to the sample" wipes the demo orders and prices');
+    step('"back to the sample" wipes the demo orders and menu changes');
     buyer.once('dialog', (d) => d.accept());
     await buyer.getByRole('button', { name: 'Вернуть к образцу сейчас' }).click();
     await buyer.getByText('Готово: демо как новое.').waitFor();
     const left = await buyer.evaluate(() => fetch('/api/admin/orders').then((r) => r.json()));
     if (left.orders.length !== 0) throw new Error(`orders left after the reset: ${left.orders.length}`);
     const sample = await buyer.evaluate(() => fetch('/api/catalog').then((r) => r.json()));
-    if (JSON.stringify(sample.catalog).includes('999')) throw new Error('the demo price change survived the reset');
+    if (!sample.catalog.dishes.find((d) => d.id === 'plov')?.available) throw new Error('the demo menu change survived the reset');
   }
 
   if (pageErrors.length) throw new Error(`page errors:\n${pageErrors.join('\n')}`);
@@ -312,7 +327,8 @@ async function main() {
 try {
   await main();
 } catch (e) {
-  console.error(`E2E FAILED: ${e.message}`);
+  console.error(`E2E FAILED: ${e.message.split("\nCall log")[0]}`);
+  if (process.env.SHOTS_DIR) for (const [name, page] of pages) await page.screenshot({ path: `${process.env.SHOTS_DIR}/failed-${name.replace(/\W+/g, '-')}.png` }).catch(() => {});
   process.exitCode = 1;
 } finally {
   for (const fn of cleanup) await fn().catch(() => {});

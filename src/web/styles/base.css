@@ -1,20 +1,20 @@
 /* Tokens. --accent* are overwritten at runtime from the company colour (see accent.ts). */
 :root {
-  --paper: #f2f5f4;
+  --paper: #f6f5f2;
   --surface: #ffffff;
-  --sunken: #e8eeec;
-  --ink: #0f1e2a;
-  --ink-2: #44525d;
-  --ink-3: #6f7d87;
-  --line: #d6dee0;
-  --line-strong: #aebbc1;
-  --grid: #e3eaeb;
-  --accent: #0b6e78;
+  --sunken: #ecebe6;
+  --ink: #1b1a17;
+  --ink-2: #4b4842;
+  --ink-3: #78736a;
+  --line: #dedbd3;
+  --line-strong: #b9b4a9;
+  --grid: #e9e6df;
+  --accent: #c2183f;
   --accent-ink: #ffffff;
-  --accent-soft: #e3f0f1;
-  --accent-strong: #08545c;
-  --tape: #ffc83d;
-  --tape-ink: #3b2c00;
+  --accent-soft: #fbe8ec;
+  --accent-strong: #9a1232;
+  --tape: #f2b705;
+  --tape-ink: #2e2200;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --ok: #1d7a4c;

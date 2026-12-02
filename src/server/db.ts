@@ -11,7 +11,7 @@ export function createSql(url: string, max = 5): Sql {
     idle_timeout: 20,
     connect_timeout: 15,
     onnotice: () => {},
-    connection: { application_name: 'cleaning-pwa' },
+    connection: { application_name: 'food-pwa' },
   }) as unknown as Sql;
 }
 

@@ -8,7 +8,7 @@ import { ApiError, api } from '../api';
 import { Field } from '../components/ui';
 import { config, loadConfig, loadOrders, me, onAuthError, type TelegramInfo } from './state';
 
-const SWATCHES = ['#0B6E78', '#2747D9', '#127C56', '#7A3E8E', '#C8553D', '#33414D'];
+const SWATCHES = ['#C2183F', '#D9480F', '#1F6E43', '#2747D9', '#7A3E8E', '#33414D'];
 
 function Section({ title, id, children }: { title: string; id?: string; children: preact.ComponentChildren }) {
   return (
@@ -68,15 +68,7 @@ function CompanyForm() {
           <input id="co-wa" class="input" type="tel" value={form.whatsapp} onInput={(e) => set({ whatsapp: (e.target as HTMLInputElement).value })} />
         </Field>
       </div>
-      <div class="ed-row">
-        <Field label="Часы работы" htmlFor="co-hours">
-          <input id="co-hours" class="input" value={form.hours.ru} onInput={(e) => set({ hours: { ...form.hours, ru: (e.target as HTMLInputElement).value } })} />
-        </Field>
-        <Field label="На казахском" htmlFor="co-hours-kk">
-          <input id="co-hours-kk" class="input" value={form.hours.kk ?? ''} onInput={(e) => set({ hours: { ...form.hours, kk: (e.target as HTMLInputElement).value } })} />
-        </Field>
-      </div>
-      <Field label="Instagram" htmlFor="co-ig" hint="Например, tazala.kz">
+      <Field label="Instagram" htmlFor="co-ig" hint="Например, dastarkhan.kz">
         <input id="co-ig" class="input" value={form.instagram} onInput={(e) => set({ instagram: (e.target as HTMLInputElement).value })} />
       </Field>
       <div>

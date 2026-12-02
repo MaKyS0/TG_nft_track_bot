@@ -1,69 +1,53 @@
-import type { Catalog, Extra, Service } from '../../shared/catalog';
+import type { Catalog, Dish } from '../../shared/catalog';
 
-export interface CartItem {
+/** One basket line: a dish with its size and add-ons, and how many. */
+export interface CartLine {
   key: string;
-  serviceId: string;
-  tariffId: string;
-  length?: number;
-  width?: number;
-  qty?: number;
-  extras: string[];
+  dishId: string;
+  variantId: string | null;
+  addons: string[];
+  qty: number;
 }
 
-const DEFAULT_SIZE = { length: 3, width: 2 };
-const DEFAULT_QTY = { seat: 3, piece: 1 } as const;
-
-const firstTariff = (catalog: Catalog, service: Service) => catalog.tariffs.find((t) => service.prices[t.id] !== undefined)?.id ?? '';
-
-export function extrasFor(catalog: Catalog, service: Service): Extra[] {
-  return catalog.extras.filter((e) => e.active && (e.categoryIds.length === 0 || e.categoryIds.includes(service.categoryId)));
+/** Lines with the same dish, size and add-ons are the same thing: adding one more just bumps the count. */
+export function sameChoice(a: Omit<CartLine, 'key' | 'qty'>, b: Omit<CartLine, 'key' | 'qty'>): boolean {
+  return a.dishId === b.dishId && a.variantId === b.variantId && [...a.addons].sort().join() === [...b.addons].sort().join();
 }
 
-function amountFor(service: Service, from?: CartItem): Pick<CartItem, 'length' | 'width' | 'qty'> {
-  if (service.unit === 'm2') {
-    return from?.length !== undefined && from.width !== undefined ? { length: from.length, width: from.width } : { ...DEFAULT_SIZE };
-  }
-  return { qty: from?.qty ?? DEFAULT_QTY[service.unit] };
+export function addLine(lines: CartLine[], line: CartLine): CartLine[] {
+  const same = lines.find((l) => sameChoice(l, line));
+  if (same) return lines.map((l) => (l === same ? { ...l, qty: Math.min(50, l.qty + line.qty) } : l));
+  return [...lines, line];
 }
 
-/** A fresh line for a category: its first active service with sensible starting amounts. */
-export function newItem(catalog: Catalog, categoryId: string, key: string): CartItem | null {
-  const service = catalog.services.find((s) => s.active && s.categoryId === categoryId);
-  if (!service) return null;
-  return { key, serviceId: service.id, tariffId: firstTariff(catalog, service), ...amountFor(service), extras: [] };
+export function setQty(lines: CartLine[], key: string, qty: number): CartLine[] {
+  return qty <= 0 ? lines.filter((l) => l.key !== key) : lines.map((l) => (l.key === key ? { ...l, qty: Math.min(50, qty) } : l));
 }
 
-/** Moves a line to another service, keeping what still applies (size, tariff, extras). */
-export function switchService(catalog: Catalog, item: CartItem, serviceId: string): CartItem {
-  const service = catalog.services.find((s) => s.id === serviceId);
-  const current = catalog.services.find((s) => s.id === item.serviceId);
-  if (!service) return item;
-  const sameUnit = current?.unit === service.unit;
-  const allowed = new Set(extrasFor(catalog, service).map((e) => e.id));
-  return {
-    key: item.key,
-    serviceId,
-    tariffId: service.prices[item.tariffId] !== undefined ? item.tariffId : firstTariff(catalog, service),
-    ...amountFor(service, sameUnit ? item : undefined),
-    extras: item.extras.filter((id) => allowed.has(id)),
-  };
+/** How many of a dish are in the basket, all sizes together. */
+export function countOf(lines: CartLine[], dishId: string): number {
+  return lines.filter((l) => l.dishId === dishId).reduce((n, l) => n + l.qty, 0);
 }
 
-/** Fits a saved cart to the current price list. */
-export function sanitizeCart(catalog: Catalog, items: CartItem[]): { items: CartItem[]; removed: number; changed: boolean } {
-  let removed = 0;
+/** Does this dish need the sheet (size or add-ons to choose), or can "+" add it straight away? */
+export function needsChoice(d: Dish): boolean {
+  return d.variants.length > 0 || d.addons.length > 0;
+}
+
+/** Drops lines the menu can no longer serve and add-ons it no longer has. */
+export function sanitizeCart(menu: Catalog, lines: CartLine[]): { lines: CartLine[]; changed: boolean } {
   let changed = false;
-  const out: CartItem[] = [];
-  for (const item of items) {
-    const service = catalog.services.find((s) => s.id === item.serviceId && s.active);
-    if (!service) {
-      removed++;
+  const out: CartLine[] = [];
+  for (const l of lines) {
+    const d = menu.dishes.find((x) => x.id === l.dishId && !x.hidden && x.available);
+    const variantOk = d && (d.variants.length === 0 ? l.variantId === null : d.variants.some((v) => v.id === l.variantId));
+    if (!d || !variantOk || !Number.isInteger(l.qty) || l.qty < 1) {
       changed = true;
       continue;
     }
-    const fixed = switchService(catalog, item, service.id);
-    if (JSON.stringify(fixed) !== JSON.stringify(item)) changed = true;
-    out.push(fixed);
+    const addons = l.addons.filter((a) => d.addons.some((x) => x.id === a));
+    if (addons.length !== l.addons.length) changed = true;
+    out.push({ ...l, addons, qty: Math.min(50, l.qty) });
   }
-  return { items: out, removed, changed };
+  return { lines: out, changed };
 }
